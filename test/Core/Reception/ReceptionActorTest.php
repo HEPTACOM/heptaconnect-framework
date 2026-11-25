@@ -8,13 +8,17 @@ use Heptacom\HeptaConnect\Core\Component\LogMessage;
 use Heptacom\HeptaConnect\Core\Event\PostReceptionEvent;
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceiverStackBuilderFactoryInterface;
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceiverStackBuilderInterface;
+use Heptacom\HeptaConnect\Core\Reception\PostProcessing\MarkAsFailedData;
 use Heptacom\HeptaConnect\Core\Reception\PostProcessing\SaveMappingsData;
 use Heptacom\HeptaConnect\Core\Reception\ReceptionActor;
+use Heptacom\HeptaConnect\Core\Reception\Support\FailedReceptionAttachable;
 use Heptacom\HeptaConnect\Core\Reception\Support\PrimaryKeyChangesAttachable;
 use Heptacom\HeptaConnect\Core\Test\Fixture\FooBarEntity;
 use Heptacom\HeptaConnect\Core\Test\Fixture\ThrowReceiver;
+use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
 use Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiveContextInterface;
+use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverContract;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverStackInterface;
 use Heptacom\HeptaConnect\Portal\Base\Reception\ReceiverStack;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Support\PostProcessorDataBag;
@@ -27,8 +31,10 @@ use Psr\Log\LoggerInterface;
 /**
  * @covers \Heptacom\HeptaConnect\Core\Component\LogMessage
  * @covers \Heptacom\HeptaConnect\Core\Event\PostReceptionEvent
+ * @covers \Heptacom\HeptaConnect\Core\Reception\PostProcessing\MarkAsFailedData
  * @covers \Heptacom\HeptaConnect\Core\Reception\PostProcessing\SaveMappingsData
  * @covers \Heptacom\HeptaConnect\Core\Reception\ReceptionActor
+ * @covers \Heptacom\HeptaConnect\Core\Reception\Support\FailedReceptionAttachable
  * @covers \Heptacom\HeptaConnect\Core\Reception\Support\PrimaryKeyChangesAttachable
  * @covers \Heptacom\HeptaConnect\Dataset\Base\AttachmentCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract
@@ -36,6 +42,7 @@ use Psr\Log\LoggerInterface;
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractObjectCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverContract
  * @covers \Heptacom\HeptaConnect\Portal\Base\Reception\ReceiverStack
  * @covers \Heptacom\HeptaConnect\Portal\Base\Reception\Support\PostProcessorDataBag
  * @covers \Heptacom\HeptaConnect\Portal\Base\Support\Contract\DeepObjectIteratorContract
@@ -171,6 +178,58 @@ final class ReceptionActorTest extends TestCase
         (new ReceptionActor($logger, new DeepObjectIteratorContract()))->performReception($entities, $stack, $context);
     }
 
+    public function testEveryEntityOfAReceptionThatThrowsIsMarkedWithTheException(): void
+    {
+        $first = new FooBarEntity();
+        $second = new FooBarEntity();
+
+        $this->createActor()->performReception(
+            new TypedDatasetEntityCollection(FooBarEntity::class, [$first, $second]),
+            new ReceiverStack([new ThrowReceiver()]),
+            $this->createContext()
+        );
+
+        $firstFailure = $first->getAttachment(FailedReceptionAttachable::class);
+        $secondFailure = $second->getAttachment(FailedReceptionAttachable::class);
+
+        static::assertInstanceOf(FailedReceptionAttachable::class, $firstFailure);
+        static::assertInstanceOf(FailedReceptionAttachable::class, $secondFailure);
+        static::assertInstanceOf(\RuntimeException::class, $firstFailure->getThrowable());
+        static::assertSame($firstFailure->getThrowable(), $secondFailure->getThrowable());
+    }
+
+    public function testOnlyAnEntityItsReceiverMarkedAsFailedIsMarkedWithThatFailure(): void
+    {
+        $broken = new FooBarEntity();
+        $broken->setPrimaryKey('broken');
+        $received = new FooBarEntity();
+        $received->setPrimaryKey('received');
+
+        $this->createActor()->performReception(
+            new TypedDatasetEntityCollection(FooBarEntity::class, [$broken, $received]),
+            new ReceiverStack([new class() extends ReceiverContract {
+                public function supports(): string
+                {
+                    return FooBarEntity::class;
+                }
+
+                protected function run(DatasetEntityContract $entity, ReceiveContextInterface $context): void
+                {
+                    if ($entity->getPrimaryKey() === 'broken') {
+                        throw new \RuntimeException('The entity is broken.');
+                    }
+                }
+            }]),
+            $this->createContext()
+        );
+
+        $failure = $broken->getAttachment(FailedReceptionAttachable::class);
+
+        static::assertInstanceOf(FailedReceptionAttachable::class, $failure);
+        static::assertSame('The entity is broken.', $failure->getThrowable()->getMessage());
+        static::assertNull($received->getAttachment(FailedReceptionAttachable::class));
+    }
+
     /**
      * @return iterable<array-key, array<array-key, int>>
      */
@@ -187,5 +246,27 @@ final class ReceptionActorTest extends TestCase
         yield [8];
         yield [9];
         yield [10];
+    }
+
+    private function createActor(): ReceptionActor
+    {
+        return new ReceptionActor($this->createMock(LoggerInterface::class), new DeepObjectIteratorContract());
+    }
+
+    /**
+     * A context that collects the entities marked as failed, like the context of the core.
+     */
+    private function createContext(): ReceiveContextInterface
+    {
+        $postProcessingBag = new PostProcessorDataBag();
+        $context = $this->createMock(ReceiveContextInterface::class);
+        $context->method('getPostProcessingBag')->willReturn($postProcessingBag);
+        $context->method('markAsFailed')->willReturnCallback(
+            static function (DatasetEntityContract $entity, \Throwable $throwable) use ($postProcessingBag): void {
+                $postProcessingBag->add(new MarkAsFailedData($entity, $throwable));
+            }
+        );
+
+        return $context;
     }
 }
