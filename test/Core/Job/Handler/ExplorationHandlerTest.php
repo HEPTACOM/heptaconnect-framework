@@ -52,6 +52,8 @@ final class ExplorationHandlerTest extends TestCase
 
     private PortalNodeKeyInterface $samePortalNode;
 
+    private PortalNodeKeyInterface $otherPortalNode;
+
     private int $errorReporting;
 
     protected function setUp(): void
@@ -62,6 +64,7 @@ final class ExplorationHandlerTest extends TestCase
         $this->errorReporting = \error_reporting(\E_ALL);
         $this->portalNode = $this->createMock(PortalNodeKeyInterface::class);
         $this->samePortalNode = $this->createMock(PortalNodeKeyInterface::class);
+        $this->otherPortalNode = $this->createMock(PortalNodeKeyInterface::class);
     }
 
     protected function tearDown(): void
@@ -106,6 +109,48 @@ final class ExplorationHandlerTest extends TestCase
         ], $this->calls);
     }
 
+    public function testJobsOfEveryPortalNodeAreExploredSeparately(): void
+    {
+        $jobA = $this->createJob($this->portalNode, FooBarEntity::class);
+        $jobB = $this->createJob($this->otherPortalNode, FirstEntity::class);
+        $jobC = $this->createJob($this->portalNode, FirstEntity::class);
+
+        $this->createHandler(null)->triggerExplorations(new JobDataCollection([$jobA, $jobB, $jobC]));
+
+        static::assertSame([], $this->logs);
+        static::assertSame([
+            ['start', [$jobA->getJobKey(), $jobC->getJobKey()], null],
+            ['explore', $this->portalNode, [FooBarEntity::class, FirstEntity::class]],
+            ['finish', [$jobA->getJobKey(), $jobC->getJobKey()], null],
+            ['start', [$jobB->getJobKey()], null],
+            ['explore', $this->otherPortalNode, [FirstEntity::class]],
+            ['finish', [$jobB->getJobKey()], null],
+        ], $this->calls);
+    }
+
+    public function testFailedExplorationOfOnePortalNodeDoesNotStopTheNextOne(): void
+    {
+        $jobA = $this->createJob($this->portalNode, FooBarEntity::class);
+        $jobB = $this->createJob($this->otherPortalNode, FirstEntity::class);
+
+        $this->createHandler($this->portalNode)->triggerExplorations(new JobDataCollection([$jobA, $jobB]));
+
+        static::assertSame([
+            ['error', 'Explorer failed', [
+                'code' => 1686752879,
+                'jobKeys' => [$jobA->getJobKey()],
+            ]],
+        ], $this->logs);
+        static::assertSame([
+            ['start', [$jobA->getJobKey()], null],
+            ['explore', $this->portalNode, [FooBarEntity::class]],
+            ['fail', [$jobA->getJobKey()], 'Explorer failed' . \PHP_EOL . 'Code: 1234'],
+            ['start', [$jobB->getJobKey()], null],
+            ['explore', $this->otherPortalNode, [FirstEntity::class]],
+            ['finish', [$jobB->getJobKey()], null],
+        ], $this->calls);
+    }
+
     private function createHandler(?PortalNodeKeyInterface $failingPortalNode): ExplorationHandler
     {
         $exploreService = $this->createMock(ExploreServiceInterface::class);
@@ -120,7 +165,9 @@ final class ExplorationHandlerTest extends TestCase
         );
 
         $storageKeyGenerator = $this->createMock(StorageKeyGeneratorContract::class);
-        $storageKeyGenerator->method('serialize')->willReturn('portal-node');
+        $storageKeyGenerator->method('serialize')->willReturnCallback(
+            fn (PortalNodeKeyInterface $portalNodeKey): string => $portalNodeKey === $this->otherPortalNode ? 'other-portal-node' : 'portal-node'
+        );
 
         $jobStartAction = $this->createMock(JobStartActionInterface::class);
         $jobStartAction->method('start')->willReturnCallback(function (JobStartPayload $payload): JobStartResult {
