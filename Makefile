@@ -130,7 +130,10 @@ cs-fix-php: vendor .build $(EASY_CODING_STANDARD_FILE) ## Run easy-coding-standa
 	$(PHP) $(EASY_CODING_STANDARD_FILE) check --config=dev-ops/ecs.php --fix
 
 .PHONY: infection
-infection: vendor .build ## Run infection tests
+infection: test-setup-fixture run-infection test-clean-fixture ## Run infection tests
+
+.PHONY: run-infection
+run-infection: vendor .build
 	# Can be simplified when infection/infection#1283 is resolved
 	[[ -d .build/phpunit-logs ]] || mkdir -p .build/.phpunit-coverage
 	$(PHPUNIT) --coverage-xml=.build/.phpunit-coverage/index.xml --log-junit=.build/.phpunit-coverage/infection.junit.xml
