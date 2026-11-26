@@ -55,4 +55,11 @@ final class IntegerCollectionTest extends TestCase
         static::assertSame(-922337203685477580, $collection->min());
         static::assertSame(-994, $collection->sum());
     }
+
+    public function testSumStaysAnIntegerOnOverflow(): void
+    {
+        $collection = new IntegerCollection([\PHP_INT_MAX, 1]);
+
+        static::assertIsInt($collection->sum());
+    }
 }
