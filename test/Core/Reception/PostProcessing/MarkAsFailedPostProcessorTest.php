@@ -67,6 +67,31 @@ final class MarkAsFailedPostProcessorTest extends TestCase
         $this->handle($this->createFailedEntity(null), $identityErrorCreateAction, $logger);
     }
 
+    public function testTheFailureOfAnEntityWithoutMappingIsLoggedToThePortalNodeLogger(): void
+    {
+        $identityErrorCreateAction = $this->createMock(IdentityErrorCreateActionInterface::class);
+        $identityErrorCreateAction->expects(static::never())->method('create');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::never())->method('error');
+        $portalNodeLogger = $this->createMock(LoggerInterface::class);
+        $data = new MarkAsFailedData(new FooBarEntity(), new \RuntimeException('The reception failed.'));
+        $portalNodeLogger->expects(static::once())->method('error')->with(LogMessage::MARK_AS_FAILED_ENTITY_IS_UNMAPPED(), [
+            'throwable' => $data->getThrowable(),
+            'data' => $data,
+            'code' => 1637456198,
+        ]);
+
+        $postProcessingBag = new PostProcessorDataBag();
+        $postProcessingBag->add($data);
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('get')->with(LoggerInterface::class)->willReturn($portalNodeLogger);
+        $context = $this->createMock(ReceiveContextInterface::class);
+        $context->method('getPostProcessingBag')->willReturn($postProcessingBag);
+        $context->method('getContainer')->willReturn($container);
+
+        (new MarkAsFailedPostProcessor($identityErrorCreateAction, $logger))->handle(new PostReceptionEvent($context));
+    }
+
     private function createFailedEntity(?string $externalId): FooBarEntity
     {
         $entity = new FooBarEntity();
