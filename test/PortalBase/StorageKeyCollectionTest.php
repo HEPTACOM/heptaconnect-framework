@@ -63,4 +63,10 @@ final class StorageKeyCollectionTest extends TestCase
         }]);
         static::assertCount(1, $collection);
     }
+
+    public function testCollectionsRejectOtherObjects(): void
+    {
+        static::assertCount(0, new MappingNodeKeyCollection([new \stdClass()]));
+        static::assertCount(0, new PortalNodeKeyCollection([new \stdClass()]));
+    }
 }
