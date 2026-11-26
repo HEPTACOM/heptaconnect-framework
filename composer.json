@@ -33,7 +33,7 @@
         "myclabs/deep-copy": ">=1.10 <2",
         "opis/closure": "^3.6",
         "php-http/discovery": "^1.11",
-        "phpunit/phpunit": ">=9.3 <10",
+        "phpunit/phpunit": ">=9.3.4 <10",
         "psr/cache": "^1.0 || ^2.0 || ^3.0",
         "psr/container": "^1.0",
         "psr/event-dispatcher": "^1.0",
