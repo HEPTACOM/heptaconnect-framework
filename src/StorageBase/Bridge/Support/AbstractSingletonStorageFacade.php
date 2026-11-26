@@ -793,12 +793,24 @@ abstract class AbstractSingletonStorageFacade implements StorageFacadeInterface
      */
     abstract protected function createPortalNodeListAction(): PortalNodeListActionInterface;
 
+    /**
+     * @throws \Throwable
+     */
     abstract protected function createPortalNodeAliasGetAction(): PortalNodeAliasGetActionInterface;
 
+    /**
+     * @throws \Throwable
+     */
     abstract protected function createPortalNodeAliasFindAction(): PortalNodeAliasFindActionInterface;
 
+    /**
+     * @throws \Throwable
+     */
     abstract protected function createPortalNodeAliasSetAction(): PortalNodeAliasSetActionInterface;
 
+    /**
+     * @throws \Throwable
+     */
     abstract protected function createPortalNodeAliasOverviewAction(): PortalNodeAliasOverviewActionInterface;
 
     /**
