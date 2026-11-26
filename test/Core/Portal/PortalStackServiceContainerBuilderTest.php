@@ -619,16 +619,50 @@ final class PortalStackServiceContainerBuilderTest extends TestCase
         static::fail('The loading error was not thrown');
     }
 
+    public function testFileReferenceResolverHasToBeSet(): void
+    {
+        $builder = $this->createBuilderWithoutSetterServices();
+        $builder->setHttpHandleService($this->createMock(HttpHandleServiceInterface::class));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionCode(1795670232);
+
+        $builder->build(new ContainerBuilderPortal(), new PortalExtensionCollection(), $this->createMock(PortalNodeKeyInterface::class));
+    }
+
+    public function testHttpHandleServiceHasToBeSet(): void
+    {
+        $builder = $this->createBuilderWithoutSetterServices();
+        $builder->setFileReferenceResolver($this->createMock(FileReferenceResolverContract::class));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionCode(1795670233);
+
+        $builder->build(new ContainerBuilderPortal(), new PortalExtensionCollection(), $this->createMock(PortalNodeKeyInterface::class));
+    }
+
     /**
      * @param array<string, object> $dependencies
      */
     private function createBuilder(array $dependencies = []): PortalStackServiceContainerBuilder
     {
+        $builder = $this->createBuilderWithoutSetterServices($dependencies);
+        $builder->setFileReferenceResolver($this->createMock(FileReferenceResolverContract::class));
+        $builder->setHttpHandleService($this->createMock(HttpHandleServiceInterface::class));
+
+        return $builder;
+    }
+
+    /**
+     * @param array<string, object> $dependencies
+     */
+    private function createBuilderWithoutSetterServices(array $dependencies = []): PortalStackServiceContainerBuilder
+    {
         $httpHandlerUrlProviderFactory = $this->createMock(HttpHandlerUrlProviderFactoryInterface::class);
         $httpHandlerUrlProviderFactory->method('factory')
             ->willReturn($this->createMock(HttpHandlerUrlProviderInterface::class));
 
-        $builder = new PortalStackServiceContainerBuilder(
+        return new PortalStackServiceContainerBuilder(
             $dependencies['logger'] ?? $this->createMock(LoggerInterface::class),
             $this->createMock(NormalizationRegistryContract::class),
             $this->createMock(PortalStorageFactory::class),
@@ -645,10 +679,6 @@ final class PortalStackServiceContainerBuilderTest extends TestCase
             $this->createMock(Psr7MessageRawHttpFormatterContract::class),
             $this->createMock(Psr7MessageMultiPartFormDataBuilderInterface::class)
         );
-        $builder->setFileReferenceResolver($this->createMock(FileReferenceResolverContract::class));
-        $builder->setHttpHandleService($this->createMock(HttpHandleServiceInterface::class));
-
-        return $builder;
     }
 
     /**

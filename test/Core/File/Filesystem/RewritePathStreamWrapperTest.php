@@ -139,6 +139,35 @@ final class RewritePathStreamWrapperTest extends TestCase
         static::assertSame([], $this->warnings);
     }
 
+    public function testOpenedFileIsCastAndInvalidSizesAreRefused(): void
+    {
+        $wrapper = new RewritePathStreamWrapper();
+        $openedPath = null;
+
+        static::assertTrue($wrapper->stream_open($this->url('file.txt'), 'w+b', 0, $openedPath));
+        static::assertIsResource($wrapper->stream_cast(\STREAM_CAST_AS_STREAM));
+        static::assertSame(5, $wrapper->stream_write('hello'));
+        static::assertFalse($wrapper->stream_truncate(-1));
+        static::assertTrue($wrapper->stream_seek(0, \SEEK_SET));
+        static::assertFalse($wrapper->stream_read(0));
+        static::assertSame('hello', $wrapper->stream_read(5));
+        static::assertTrue($wrapper->stream_truncate(0));
+        static::assertSame(0, $wrapper->stream_stat()['size']);
+        $wrapper->stream_close();
+
+        static::assertSame([], $this->warnings);
+    }
+
+    public function testRewindingAnOpenedDirectoryIsReported(): void
+    {
+        $wrapper = new RewritePathStreamWrapper();
+
+        static::assertTrue($wrapper->dir_opendir($this->url('.'), 0));
+        static::assertTrue($wrapper->dir_rewinddir());
+        static::assertTrue($wrapper->dir_closedir());
+        static::assertSame([], $this->warnings);
+    }
+
     public function testFileOperationsFailSilentlyWithoutOpenedFile(): void
     {
         $wrapper = new RewritePathStreamWrapper();

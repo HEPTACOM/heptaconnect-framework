@@ -182,6 +182,58 @@ final class PortalRegistryTest extends TestCase
         static::fail('The portal node key was not rejected');
     }
 
+    public function testPortalNodesWithAClassThatIsNoPortalAreRejected(): void
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $portalNodeKey->method('withoutAlias')->willReturnSelf();
+
+        $portalFactory = $this->createMock(PortalFactoryContract::class);
+        $portalFactory->expects(static::never())->method('instantiatePortal');
+        $portalNodeGetAction = $this->createMock(PortalNodeGetActionInterface::class);
+        $portalNodeGetAction->method('get')->willReturn([new PortalNodeGetResult($portalNodeKey, \stdClass::class)]);
+
+        $portalRegistry = new PortalRegistry(
+            $portalFactory,
+            $this->createMock(ComposerPortalLoader::class),
+            $this->createMock(StorageKeyGeneratorContract::class),
+            $portalNodeGetAction,
+            $this->createMock(PortalExtensionFindActionInterface::class)
+        );
+
+        $this->expectException(InvalidPortalNodeKeyException::class);
+
+        $portalRegistry->getPortal($portalNodeKey);
+    }
+
+    public function testExtensionsOfPortalNodesWithoutPortalClassAreRejected(): void
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $portalNodeKey->method('withoutAlias')->willReturnSelf();
+
+        $portalLoader = $this->createMock(ComposerPortalLoader::class);
+        $portalLoader->expects(static::never())->method('getPortalExtensions');
+        $portalNodeGetAction = $this->createMock(PortalNodeGetActionInterface::class);
+        $portalNodeGetAction->method('get')->willReturn([]);
+
+        $portalRegistry = new PortalRegistry(
+            $this->createMock(PortalFactoryContract::class),
+            $portalLoader,
+            $this->createMock(StorageKeyGeneratorContract::class),
+            $portalNodeGetAction,
+            $this->createMock(PortalExtensionFindActionInterface::class)
+        );
+
+        try {
+            $portalRegistry->getPortalExtensions($portalNodeKey);
+        } catch (InvalidPortalNodeKeyException $exception) {
+            static::assertSame($portalNodeKey, $exception->getPortalNodeKey());
+
+            return;
+        }
+
+        static::fail('The portal node key was not rejected');
+    }
+
     public function testPreviewPortalNodesNeedNoStorage(): void
     {
         $portalNodeKey = new PreviewPortalNodeKey(Portal::class);

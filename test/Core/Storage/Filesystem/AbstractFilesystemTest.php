@@ -6,6 +6,7 @@ namespace Heptacom\HeptaConnect\Core\Test\Storage\Filesystem;
 
 use Heptacom\HeptaConnect\Core\Storage\Filesystem\AbstractFilesystem;
 use League\Flysystem\AdapterInterface;
+use League\Flysystem\Config;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemInterface;
 use League\Flysystem\PluginInterface;
@@ -20,6 +21,34 @@ final class AbstractFilesystemTest extends TestCase
     {
         $adapter = $this->createMock(AdapterInterface::class);
         static::assertSame($adapter, $this->createFilesystem(new Filesystem($adapter))->getAdapter());
+    }
+
+    public function testConfigOfTheDecoratedFilesystemIsUsed(): void
+    {
+        $config = new Config(['visibility' => 'public']);
+        $decorated = new Filesystem($this->createMock(AdapterInterface::class), $config);
+
+        static::assertSame($config, $this->createFilesystem($decorated)->getConfig());
+    }
+
+    public function testAdapterOfAFilesystemWithoutAdapterIsRejected(): void
+    {
+        $filesystem = $this->createFilesystem($this->createMock(FilesystemInterface::class));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionCode(1795670234);
+
+        $filesystem->getAdapter();
+    }
+
+    public function testConfigOfAFilesystemWithoutConfigIsRejected(): void
+    {
+        $filesystem = $this->createFilesystem($this->createMock(FilesystemInterface::class));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionCode(1795670235);
+
+        $filesystem->getConfig();
     }
 
     public function testPluginsAreNotAllowed(): void

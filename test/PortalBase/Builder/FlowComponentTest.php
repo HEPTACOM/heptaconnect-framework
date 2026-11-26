@@ -738,6 +738,17 @@ final class FlowComponentTest extends TestCase
         static::assertSame([], $this->collect($flowComponent->buildHttpHandlers()));
     }
 
+    public function testResetDropsTheDefaultPriority(): void
+    {
+        $flowComponent = new FlowComponent();
+        $flowComponent->setDefaultPriority(5);
+        $flowComponent->reset();
+
+        FlowComponent::explorer(FirstEntity::class);
+
+        static::assertSame([0], \array_column($this->collect($flowComponent->buildExplorers()), 0));
+    }
+
     /**
      * @return array<int, array{0: mixed, 1: mixed}>
      */
