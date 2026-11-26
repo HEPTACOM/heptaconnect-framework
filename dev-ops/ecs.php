@@ -83,7 +83,8 @@ return static function (ContainerConfigurator $containerConfigurator): void {
     $services->set(GeneralPhpdocAnnotationRemoveFixer::class)
         ->call('configure', [['annotations' => ['copyright', 'category']]]);
     $services->set(NoSuperfluousPhpdocTagsFixer::class)
-        ->call('configure', [['allow_unused_params' => true]]);
+        // PHPStan asks for a type of every parameter and return value, and mixed is one, too
+        ->call('configure', [['allow_mixed' => true, 'allow_unused_params' => true]]);
     $services->set(PhpdocLineSpanFixer::class);
     $services->set(PhpdocOrderFixer::class);
     $services->set(PhpUnitConstructFixer::class);
