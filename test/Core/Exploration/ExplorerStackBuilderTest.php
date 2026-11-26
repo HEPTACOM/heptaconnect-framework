@@ -98,4 +98,76 @@ final class ExplorerStackBuilderTest extends TestCase
 
         static::assertEquals([2, 1], $calc);
     }
+
+    public function testEveryStepIsLoggedAndTheStackRunsClonesInReverseOrder(): void
+    {
+        $logs = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('debug')->willReturnCallback(static function ($message, array $context = []) use (&$logs): void {
+            $logs[] = [$message, $context];
+        });
+
+        $source = $this->createExplorer(FooBarEntity::class);
+        $decorator = $this->createExplorer(FooBarEntity::class);
+        $arbitrary = $this->createExplorer(FooBarEntity::class);
+        $unsupported = $this->createExplorer(\stdClass::class);
+        $stackBuilder = new ExplorerStackBuilder(
+            new ExplorerCollection([$source, $unsupported, $decorator]),
+            FooBarEntity::class,
+            $logger,
+        );
+
+        static::assertTrue($stackBuilder->isEmpty());
+        static::assertSame($stackBuilder, $stackBuilder->push($unsupported));
+        static::assertTrue($stackBuilder->isEmpty());
+        static::assertSame($stackBuilder, $stackBuilder->push($arbitrary));
+        static::assertFalse($stackBuilder->isEmpty());
+        static::assertSame($stackBuilder, $stackBuilder->pushSource()->pushSource());
+        static::assertSame($stackBuilder, $stackBuilder->pushDecorators()->pushDecorators());
+
+        $stack = $stackBuilder->build();
+
+        static::assertSame([
+            ['ExplorerStackBuilder: Tried to push an arbitrary explorer, but it does not support type ' . FooBarEntity::class . '.', ['explorer' => $unsupported]],
+            ['ExplorerStackBuilder: Pushed an arbitrary explorer.', ['explorer' => $arbitrary]],
+            ['ExplorerStackBuilder: Pushed the source explorer.', ['explorer' => $source]],
+            ['ExplorerStackBuilder: Pushed the source explorer.', ['explorer' => $source]],
+            ['ExplorerStackBuilder: Pushed a decorator explorer.', ['explorer' => $decorator]],
+            ['ExplorerStackBuilder: Pushed a decorator explorer.', ['explorer' => $decorator]],
+            ['ExplorerStackBuilder: Built explorer stack.', []],
+        ], $logs);
+
+        $logs = [];
+        \iterable_to_array($stack->next($this->createMock(ExploreContextInterface::class)));
+
+        static::assertCount(3, $logs);
+
+        foreach ([$decorator, $source, $arbitrary] as $index => $explorer) {
+            static::assertSame('Execute FlowComponent explorer', $logs[$index][0]);
+            static::assertInstanceOf(\get_class($explorer), $logs[$index][1]['explorer']);
+            static::assertNotSame($explorer, $logs[$index][1]['explorer']);
+        }
+    }
+
+    public function testWithoutSourceNothingIsPushed(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::never())->method('debug');
+        $stackBuilder = new ExplorerStackBuilder(
+            new ExplorerCollection([$this->createExplorer(\stdClass::class)]),
+            FooBarEntity::class,
+            $logger,
+        );
+
+        static::assertTrue($stackBuilder->pushSource()->pushDecorators()->isEmpty());
+    }
+
+    private function createExplorer(string $supports): ExplorerContract
+    {
+        $explorer = $this->createMock(ExplorerContract::class);
+        $explorer->method('supports')->willReturn($supports);
+        $explorer->method('explore')->willReturnCallback(static fn (ExploreContextInterface $context, ExplorerStackInterface $stack): iterable => $stack->next($context));
+
+        return $explorer;
+    }
 }
