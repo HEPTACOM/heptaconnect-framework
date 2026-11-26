@@ -1,3 +1,6 @@
+includes:
+	# the findings of the code before the pipeline ran PHPStan again, see the commit that added it
+	- phpstan-baseline.neon
 rules:
 	- Heptacom\HeptaConnect\DevOps\PhpStan\Rule\ContractsHaveDocumentationRule
 	- Heptacom\HeptaConnect\DevOps\PhpStan\Rule\DoNotUseGlobBraceRule
@@ -6,6 +9,8 @@ rules:
 parameters:
 	checkMissingIterableValueType: false
 	inferPrivatePropertyTypeFromConstructor: true
+	# the pipeline analyses against the highest and the lowest dependencies, which do not report the same errors
+	reportUnmatchedIgnoredErrors: false
 	paths:
 		- ../dev-ops/bin/phpstan/src/
 		- ../src/Core/
