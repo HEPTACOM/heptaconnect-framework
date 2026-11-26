@@ -9,6 +9,7 @@ use Heptacom\HeptaConnect\Portal\Base\Test\Fixture\Portal;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Portal\Contract\PackageContract
  * @covers \Heptacom\HeptaConnect\Portal\Base\Portal\Exception\UnexpectedPortalNodeException
  */
 final class UnexpectedPortalNodeExceptionTest extends TestCase
@@ -25,4 +26,5 @@ final class UnexpectedPortalNodeExceptionTest extends TestCase
         static::assertStringContainsString($e->getType(), $e->getMessage());
         static::assertEquals(0, $e->getCode());
     }
+
 }
