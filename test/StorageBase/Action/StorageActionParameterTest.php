@@ -10,6 +10,7 @@ use Heptacom\HeptaConnect\Dataset\Base\ScalarCollection\StringCollection;
 use Heptacom\HeptaConnect\Portal\Base\Mapping\MappedDatasetEntityCollection;
 use Heptacom\HeptaConnect\Portal\Base\Mapping\MappingComponentStruct;
 use Heptacom\HeptaConnect\Portal\Base\Portal\Contract\PortalContract;
+use Heptacom\HeptaConnect\Portal\Base\Portal\Contract\PortalExtensionContract;
 use Heptacom\HeptaConnect\Portal\Base\StorageKey\Contract\IdentityErrorKeyInterface;
 use Heptacom\HeptaConnect\Portal\Base\StorageKey\Contract\MappingNodeKeyInterface;
 use Heptacom\HeptaConnect\Portal\Base\StorageKey\Contract\PortalNodeKeyInterface;
@@ -129,6 +130,8 @@ use PHPUnit\Framework\TestCase;
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractObjectCollection
  * @covers \Heptacom\HeptaConnect\Portal\Base\Mapping\MappingComponentStruct
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Portal\Contract\PackageContract
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Portal\Contract\PortalExtensionContract
  * @covers \Heptacom\HeptaConnect\Storage\Base\Action\FileReference\RequestGet\FileReferenceGetRequestCriteria
  * @covers \Heptacom\HeptaConnect\Storage\Base\Action\FileReference\RequestGet\FileReferenceGetRequestResult
  * @covers \Heptacom\HeptaConnect\Storage\Base\Action\FileReference\RequestPersist\FileReferencePersistRequestPayload
@@ -298,6 +301,81 @@ class StorageActionParameterTest extends TestCase
         $collection = $factory([new \stdClass(), $item, 'item']);
 
         static::assertSame([$item], $collection->asArray());
+    }
+
+    public function testSerializedRequestsCanBeAddedAndRemoved(): void
+    {
+        $payload = new FileReferencePersistRequestPayload($this->createMock(PortalNodeKeyInterface::class));
+
+        $payload->addSerializedRequest('a', 'request-a');
+        $payload->addSerializedRequest('b', 'request-b');
+        $payload->addSerializedRequest('a', 'request-c');
+        $payload->removeSerializedRequest('b');
+
+        static::assertSame(['a' => 'request-c'], $payload->getSerializedRequests());
+    }
+
+    public function testFileReferenceRequestKeysAreFoundByTheirName(): void
+    {
+        $requestKey = $this->createMock(FileReferenceRequestKeyInterface::class);
+        $result = new FileReferencePersistRequestResult($this->createMock(PortalNodeKeyInterface::class));
+
+        $result->addFileReferenceRequestKey('a', $requestKey);
+
+        static::assertSame($requestKey, $result->getFileReferenceRequestKey('a'));
+        static::assertSame(['a' => $requestKey], $result->getFileReferenceRequestKeys());
+
+        // PHP 7.4 does not report notices by default, but looking up an unknown name must not raise one
+        $errorReporting = \error_reporting(\E_ALL);
+
+        try {
+            static::assertNull($result->getFileReferenceRequestKey('b'));
+        } finally {
+            \error_reporting($errorReporting);
+        }
+    }
+
+    public function testPortalExtensionsCanBeAddedToAndRemovedFromActivation(): void
+    {
+        $payload = new PortalExtensionActivatePayload($this->createMock(PortalNodeKeyInterface::class));
+        [$first, $second] = $this->createPortalExtensions();
+
+        $payload->addExtension(\get_class($first));
+        $payload->addExtension(\get_class($second));
+        $payload->addExtension(\get_class($first));
+        $payload->removeExtension(\get_class($second));
+
+        static::assertSame([\get_class($first)], $payload->getExtensions());
+    }
+
+    public function testPortalExtensionsCanBeAddedToAndRemovedFromDeactivation(): void
+    {
+        $payload = new PortalExtensionDeactivatePayload($this->createMock(PortalNodeKeyInterface::class));
+        [$first, $second] = $this->createPortalExtensions();
+
+        $payload->addExtension(\get_class($first));
+        $payload->addExtension(\get_class($second));
+        $payload->addExtension(\get_class($first));
+        $payload->removeExtension(\get_class($second));
+
+        static::assertSame([\get_class($first)], $payload->getExtensions());
+    }
+
+    public function testPortalExtensionFindResultKeepsFirstStateAndFallsBackToDefault(): void
+    {
+        [$activeByDefault, $inactiveByDefault] = $this->createPortalExtensions();
+        $result = new PortalExtensionFindResult();
+
+        static::assertTrue($result->isActive($activeByDefault));
+        static::assertFalse($result->isActive($inactiveByDefault));
+
+        $result->add(\get_class($activeByDefault), false);
+        $result->add(\get_class($activeByDefault), true);
+        $result->add(\get_class($inactiveByDefault), true);
+        $result->add(\get_class($inactiveByDefault), false);
+
+        static::assertFalse($result->isActive($activeByDefault));
+        static::assertTrue($result->isActive($inactiveByDefault));
     }
 
     public function provideStructGetters(): iterable
@@ -1335,5 +1413,31 @@ class StorageActionParameterTest extends TestCase
         yield new WebHttpHandlerConfigurationFindResult(null);
         yield new WebHttpHandlerConfigurationSetPayload($portalNodeKey, '', '');
         yield new WebHttpHandlerConfigurationSetPayloads();
+    }
+
+    /**
+     * @return array{PortalExtensionContract, PortalExtensionContract}
+     */
+    private function createPortalExtensions(): array
+    {
+        return [
+            new class() extends PortalExtensionContract {
+                public function supports(): string
+                {
+                    return Portal::class;
+                }
+            },
+            new class() extends PortalExtensionContract {
+                public function supports(): string
+                {
+                    return Portal::class;
+                }
+
+                public function isActiveByDefault(): bool
+                {
+                    return false;
+                }
+            },
+        ];
     }
 }
