@@ -18,27 +18,6 @@ use Psr\Container\ContainerInterface;
  */
 class Psr11StorageFacadeTest extends TestCase
 {
-    /**
-     * These getters pass failures of the container on without wrapping them.
-     */
-    private const UNWRAPPED_GETTERS = [
-        'getPortalNodeAliasFindAction',
-        'getPortalNodeAliasGetAction',
-        'getPortalNodeAliasOverviewAction',
-        'getPortalNodeAliasSetAction',
-    ];
-
-    /**
-     * These services are taken from the container without checking their type.
-     */
-    private const UNCHECKED_GETTERS = [
-        'getIdentityErrorCreateAction',
-        'getPortalNodeAliasFindAction',
-        'getPortalNodeAliasGetAction',
-        'getPortalNodeAliasOverviewAction',
-        'getPortalNodeAliasSetAction',
-    ];
-
     public function testMissingServiceException(): void
     {
         $container = $this->createMock(ContainerInterface::class);
@@ -379,7 +358,7 @@ class Psr11StorageFacadeTest extends TestCase
     }
 
     /**
-     * @dataProvider provideWrappedServiceGetters
+     * @dataProvider provideServiceGetters
      */
     public function testContainerFailureIsWrappedInServiceException(string $getter, string $serviceClass): void
     {
@@ -400,7 +379,7 @@ class Psr11StorageFacadeTest extends TestCase
     }
 
     /**
-     * @dataProvider provideWrappedServiceGetters
+     * @dataProvider provideServiceGetters
      */
     public function testServiceExceptionIsRethrownUnchanged(string $getter, string $serviceClass): void
     {
@@ -418,7 +397,7 @@ class Psr11StorageFacadeTest extends TestCase
     }
 
     /**
-     * @dataProvider provideCheckedServiceGetters
+     * @dataProvider provideServiceGetters
      */
     public function testServiceOfWrongTypeIsRejected(string $getter, string $serviceClass): void
     {
@@ -450,30 +429,6 @@ class Psr11StorageFacadeTest extends TestCase
                 $serviceClass = $returnType->getName();
 
                 yield $method->getName() => [$method->getName(), $serviceClass];
-            }
-        }
-    }
-
-    /**
-     * @return iterable<string, array{string, class-string}>
-     */
-    public function provideWrappedServiceGetters(): iterable
-    {
-        foreach ($this->provideServiceGetters() as $name => $arguments) {
-            if (!\in_array($name, self::UNWRAPPED_GETTERS, true)) {
-                yield $name => $arguments;
-            }
-        }
-    }
-
-    /**
-     * @return iterable<string, array{string, class-string}>
-     */
-    public function provideCheckedServiceGetters(): iterable
-    {
-        foreach ($this->provideServiceGetters() as $name => $arguments) {
-            if (!\in_array($name, self::UNCHECKED_GETTERS, true)) {
-                yield $name => $arguments;
             }
         }
     }

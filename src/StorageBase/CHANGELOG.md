@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix `\Heptacom\HeptaConnect\Storage\Base\Bridge\Support\Psr11StorageFacade` to check the type of the identity error create action and the portal node alias actions it takes from the container, as it does for every other action
+- Fix `\Heptacom\HeptaConnect\Storage\Base\Bridge\Support\AbstractSingletonStorageFacade::getPortalNodeAliasGetAction`, `getPortalNodeAliasFindAction`, `getPortalNodeAliasSetAction` and `getPortalNodeAliasOverviewAction` to wrap a failing service creation in `\Heptacom\HeptaConnect\Storage\Base\Bridge\Exception\StorageFacadeServiceException`, as every other getter does
+
 ### Security
 
 ## [0.9.8.0] - 2026-09-26

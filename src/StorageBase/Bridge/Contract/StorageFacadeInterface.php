@@ -242,21 +242,29 @@ interface StorageFacadeInterface
 
     /**
      * Provides storage action to get the aliases of portal nodes.
+     *
+     * @throws StorageFacadeServiceExceptionInterface
      */
     public function getPortalNodeAliasGetAction(): PortalNodeAliasGetActionInterface;
 
     /**
      * Provides storage action to find portal nodes by their aliases.
+     *
+     * @throws StorageFacadeServiceExceptionInterface
      */
     public function getPortalNodeAliasFindAction(): PortalNodeAliasFindActionInterface;
 
     /**
      * Provides storage action to set and remove portal node aliases.
+     *
+     * @throws StorageFacadeServiceExceptionInterface
      */
     public function getPortalNodeAliasSetAction(): PortalNodeAliasSetActionInterface;
 
     /**
      * Provides storage action to paginate over all portal node aliases.
+     *
+     * @throws StorageFacadeServiceExceptionInterface
      */
     public function getPortalNodeAliasOverviewAction(): PortalNodeAliasOverviewActionInterface;
 
