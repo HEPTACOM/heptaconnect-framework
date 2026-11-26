@@ -27,4 +27,17 @@ final class UnexpectedPortalNodeExceptionTest extends TestCase
         static::assertEquals(0, $e->getCode());
     }
 
+    public function testMessageNamesTheTypeAndCodeAndPreviousArePassedOn(): void
+    {
+        $previous = new \RuntimeException();
+
+        $e = new UnexpectedPortalNodeException(null);
+        static::assertSame('Unexpected portal node of type null', $e->getMessage());
+        static::assertNull($e->getPrevious());
+
+        $e = new UnexpectedPortalNodeException(new Portal(), 1234, $previous);
+        static::assertSame('Unexpected portal node of type ' . Portal::class, $e->getMessage());
+        static::assertSame(1234, $e->getCode());
+        static::assertSame($previous, $e->getPrevious());
+    }
 }
