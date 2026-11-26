@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PHP_CodeSniffer\Standards\Generic\Sniffs\CodeAnalysis\AssignmentInConditionSniff;
+use PhpCsFixer\Fixer\Basic\PsrAutoloadingFixer;
 use PhpCsFixer\Fixer\CastNotation\ModernizeTypesCastingFixer;
 use PhpCsFixer\Fixer\ClassNotation\ClassAttributesSeparationFixer;
 use PhpCsFixer\Fixer\ClassNotation\SelfAccessorFixer;
@@ -17,10 +18,13 @@ use PhpCsFixer\Fixer\LanguageConstruct\ExplicitIndirectVariableFixer;
 use PhpCsFixer\Fixer\Operator\ConcatSpaceFixer;
 use PhpCsFixer\Fixer\Operator\OperatorLinebreakFixer;
 use PhpCsFixer\Fixer\Phpdoc\GeneralPhpdocAnnotationRemoveFixer;
+use PhpCsFixer\Fixer\Phpdoc\GeneralPhpdocTagRenameFixer;
 use PhpCsFixer\Fixer\Phpdoc\NoSuperfluousPhpdocTagsFixer;
+use PhpCsFixer\Fixer\Phpdoc\PhpdocInlineTagNormalizerFixer;
 use PhpCsFixer\Fixer\Phpdoc\PhpdocLineSpanFixer;
 use PhpCsFixer\Fixer\Phpdoc\PhpdocOrderFixer;
 use PhpCsFixer\Fixer\Phpdoc\PhpdocSummaryFixer;
+use PhpCsFixer\Fixer\Phpdoc\PhpdocTagTypeFixer;
 use PhpCsFixer\Fixer\PhpUnit\PhpUnitConstructFixer;
 use PhpCsFixer\Fixer\PhpUnit\PhpUnitDedicateAssertFixer;
 use PhpCsFixer\Fixer\PhpUnit\PhpUnitDedicateAssertInternalTypeFixer;
@@ -98,6 +102,15 @@ return static function (ContainerConfigurator $containerConfigurator): void {
     $services->set(SingleSpaceAfterStatementFixer::class);
     $services->set(NoUselessParenthesisFixer::class);
     $services->set(NoUselessStrlenFixer::class);
+
+    // the sets of ECS 9.4 lost these checks of ECS 8.3: the successors of Psr4Fixer and PhpdocInlineTagFixer in
+    // php-cs-fixer 3, configured as in its own @Symfony and @Symfony:risky sets
+    $services->set(PsrAutoloadingFixer::class);
+    $services->set(GeneralPhpdocTagRenameFixer::class)
+        ->call('configure', [['replacements' => ['inheritDocs' => 'inheritDoc']]]);
+    $services->set(PhpdocInlineTagNormalizerFixer::class);
+    $services->set(PhpdocTagTypeFixer::class)
+        ->call('configure', [['tags' => ['inheritDoc' => 'inline']]]);
 
     $parameters = $containerConfigurator->parameters();
     $parameters->set(Option::PATHS, [
