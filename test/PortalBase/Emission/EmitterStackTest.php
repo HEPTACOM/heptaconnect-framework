@@ -12,6 +12,7 @@ use Heptacom\HeptaConnect\Portal\Base\Mapping\Contract\MappingInterface;
 use Heptacom\HeptaConnect\Portal\Base\Mapping\MappedDatasetEntityStruct;
 use Heptacom\HeptaConnect\Portal\Base\Test\Fixture\FirstEntity;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract
@@ -63,5 +64,20 @@ final class EmitterStackTest extends TestCase
 
         $stack = new EmitterStack([$emitter1, $emitter2, $emitter3], FirstEntity::class);
         static::assertCount(3, \iterable_to_array($stack->next([], $this->createMock(EmitContextInterface::class))));
+    }
+
+    public function testStackLogsTheExecutedEmitter(): void
+    {
+        $emitter = $this->createMock(EmitterContract::class);
+        $emitter->expects(static::once())->method('emit')->willReturn([]);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::once())
+            ->method('debug')
+            ->with('Execute FlowComponent emitter', ['emitter' => $emitter]);
+
+        $stack = new EmitterStack([$emitter], FirstEntity::class);
+        $stack->setLogger($logger);
+
+        static::assertSame([], \iterable_to_array($stack->next([], $this->createMock(EmitContextInterface::class))));
     }
 }
