@@ -70,6 +70,16 @@ final class PrefixFilesystemTest extends TestCase
         static::assertTrue($prefixedAdapter->has('file.txt'));
     }
 
+    public function testAdapterIsRequiredFromTheDecoratedFilesystem(): void
+    {
+        $filesystem = new PrefixFilesystem($this->createMock(FilesystemInterface::class), 'prefix');
+
+        static::expectException(\LogicException::class);
+        static::expectExceptionCode(1795670234);
+
+        $filesystem->getAdapter();
+    }
+
     public function testPrefixMustNotBeEmpty(): void
     {
         static::expectException(\InvalidArgumentException::class);
