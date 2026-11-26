@@ -66,6 +66,11 @@ class ExplorationActorTest extends TestCase
 
     private array $publications = [];
 
+    /**
+     * @var string[]
+     */
+    private array $primaryKeysWithoutExternalId = [];
+
     public function testDirectEmission(): void
     {
         $logger = new NullLogger();
@@ -319,6 +324,54 @@ class ExplorationActorTest extends TestCase
         ]], $this->logs);
     }
 
+    public function testDirectEmissionSkipsIdentitiesWithoutExternalId(): void
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $entities = [$this->createEntity('a'), $this->createEntity('b'), $this->createEntity('c')];
+        $this->primaryKeysWithoutExternalId = ['b'];
+
+        $this->createActor($portalNodeKey)->performExploration(
+            FooBarEntity::class,
+            $this->createStack($entities),
+            $this->createContext($portalNodeKey)
+        );
+
+        static::assertSame([[$portalNodeKey, ['a', 'b', 'c']]], $this->maps);
+        static::assertCount(1, $this->emissions);
+        static::assertSame(['a', 'c'], $this->emissions[0][0]);
+        static::assertSame([$entities[0], $entities[2]], $this->emissions[0][1]);
+        static::assertSame([], $this->publications);
+        static::assertContains([
+            'warning',
+            'ExplorationActor: Skip the direct emission of an explored entity, whose identity has no external ID. PortalNode: portal-node; Type: ' . FooBarEntity::class,
+            ['code' => 1795721845],
+        ], $this->logs);
+    }
+
+    public function testPublicationSkipsIdentitiesWithoutExternalId(): void
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $this->primaryKeysWithoutExternalId = ['b'];
+
+        $this->createActor($portalNodeKey)->performExploration(
+            FooBarEntity::class,
+            $this->createStack(['a', 'b', 'c']),
+            $this->createContext($portalNodeKey)
+        );
+
+        static::assertSame([[$portalNodeKey, ['a', 'b', 'c']]], $this->maps);
+        static::assertSame([], $this->emissions);
+        static::assertSame([[
+            [$portalNodeKey, FooBarEntity::class, 'a'],
+            [$portalNodeKey, FooBarEntity::class, 'c'],
+        ]], $this->publications);
+        static::assertContains([
+            'warning',
+            'ExplorationActor: Skip the publication of an explored entity, whose identity has no external ID. PortalNode: portal-node; Type: ' . FooBarEntity::class,
+            ['code' => 1795721846],
+        ], $this->logs);
+    }
+
     private function createActor(PortalNodeKeyInterface $portalNodeKey): ExplorationActor
     {
         $logger = $this->createMock(LoggerInterface::class);
@@ -377,7 +430,12 @@ class ExplorationActorTest extends TestCase
                 static::assertInstanceOf(FooBarEntity::class, $entity);
                 $primaryKeys[] = $entity->getPrimaryKey();
                 $result->push([new MappedDatasetEntityStruct(
-                    new Mapping($entity->getPrimaryKey(), $payload->getPortalNodeKey(), $mappingNodeKey, \get_class($entity)),
+                    new Mapping(
+                        \in_array($entity->getPrimaryKey(), $this->primaryKeysWithoutExternalId, true) ? null : $entity->getPrimaryKey(),
+                        $payload->getPortalNodeKey(),
+                        $mappingNodeKey,
+                        \get_class($entity)
+                    ),
                     $entity
                 )]);
             }
