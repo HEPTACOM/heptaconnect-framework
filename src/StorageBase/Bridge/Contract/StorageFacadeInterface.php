@@ -94,7 +94,7 @@ interface StorageFacadeInterface
     public function getIdentityRedirectOverviewAction(): IdentityRedirectOverviewActionInterface;
 
     /**
-     * Provides storage action to map entities to their identities.
+     * Provides storage action to create identity errors.
      *
      * @throws StorageFacadeServiceExceptionInterface
      */

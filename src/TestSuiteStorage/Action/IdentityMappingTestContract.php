@@ -153,7 +153,7 @@ abstract class IdentityMappingTestContract extends TestCase
 
     /**
      * Test identification of entities and transformation of their primary keys through the identity storage of mapping and mappings nodes.
-     * The focus is on the transfer from one portal node to another.
+     * The focus is on mapping the same entity twice in one portal node, which has to result in the same mapping node.
      *
      * @param class-string<DatasetEntityContract> $entityClass
      * @dataProvider provideEntityClasses
