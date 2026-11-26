@@ -30,7 +30,7 @@ use Psr\Log\LoggerAwareTrait;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
-class FlowComponent implements LoggerAwareInterface
+final class FlowComponent implements LoggerAwareInterface
 {
     use LoggerAwareTrait;
 

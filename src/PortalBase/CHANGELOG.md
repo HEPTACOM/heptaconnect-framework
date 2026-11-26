@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Make `\Heptacom\HeptaConnect\Portal\Base\Builder\FlowComponent` final, as every implementation of an interface is
 - Narrow constraint for composer dependency `psr/simple-cache: ^1.0.1`, as earlier versions document the TTL as the unknown class `\Psr\SimpleCache\DateInterval` instead of `\DateInterval`
 - Narrow constraint for composer dependency `psr/log: ^1.1 || ^2.0 || ^3.0`, as earlier versions document `\Psr\Log\LoggerAwareInterface::setLogger` and `\Psr\Log\LoggerInterface::log` to return `null` instead of `void`
 - Narrow constraint for composer dependency `psr/http-message: ^1.0.1`, as earlier versions document the `with*` methods to return the interface instead of `static`
