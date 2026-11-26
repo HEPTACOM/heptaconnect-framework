@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Heptacom\HeptaConnect\Storage\Base\Test\Bridge;
 
 use Heptacom\HeptaConnect\Storage\Base\Bridge\Contract\StorageFacadeServiceExceptionInterface;
+use Heptacom\HeptaConnect\Storage\Base\Bridge\Exception\StorageFacadeServiceException;
+use Heptacom\HeptaConnect\Storage\Base\Bridge\Support\AbstractSingletonStorageFacade;
 use Heptacom\HeptaConnect\Storage\Base\Bridge\Support\Psr11StorageFacade;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
@@ -16,6 +18,27 @@ use Psr\Container\ContainerInterface;
  */
 class Psr11StorageFacadeTest extends TestCase
 {
+    /**
+     * These getters pass failures of the container on without wrapping them.
+     */
+    private const UNWRAPPED_GETTERS = [
+        'getPortalNodeAliasFindAction',
+        'getPortalNodeAliasGetAction',
+        'getPortalNodeAliasOverviewAction',
+        'getPortalNodeAliasSetAction',
+    ];
+
+    /**
+     * These services are taken from the container without checking their type.
+     */
+    private const UNCHECKED_GETTERS = [
+        'getIdentityErrorCreateAction',
+        'getPortalNodeAliasFindAction',
+        'getPortalNodeAliasGetAction',
+        'getPortalNodeAliasOverviewAction',
+        'getPortalNodeAliasSetAction',
+    ];
+
     public function testMissingServiceException(): void
     {
         $container = $this->createMock(ContainerInterface::class);
@@ -339,5 +362,119 @@ class Psr11StorageFacadeTest extends TestCase
         $facade->getRouteCapabilityOverviewAction();
 
         static::assertTrue(true, 'We just do not expect an exception');
+    }
+
+    /**
+     * @dataProvider provideServiceGetters
+     */
+    public function testServiceIsTakenFromTheContainerOnlyOnce(string $getter, string $serviceClass): void
+    {
+        $service = $this->createMock($serviceClass);
+        $container = $this->createMock(ContainerInterface::class);
+        $container->expects(static::once())->method('get')->with($serviceClass)->willReturn($service);
+        $facade = new Psr11StorageFacade($container);
+
+        static::assertSame($service, $facade->{$getter}());
+        static::assertSame($service, $facade->{$getter}());
+    }
+
+    /**
+     * @dataProvider provideWrappedServiceGetters
+     */
+    public function testContainerFailureIsWrappedInServiceException(string $getter, string $serviceClass): void
+    {
+        $failure = new \RuntimeException('Action not found');
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('get')->with($serviceClass)->willThrowException($failure);
+        $facade = new Psr11StorageFacade($container);
+
+        try {
+            $facade->{$getter}();
+            static::fail('The facade must throw');
+        } catch (StorageFacadeServiceException $exception) {
+            static::assertSame($serviceClass, $exception->getService());
+            static::assertSame($failure, $exception->getPrevious());
+            static::assertSame(1645567423, $exception->getCode());
+            static::assertSame('Failed to get storage facade service ' . $serviceClass, $exception->getMessage());
+        }
+    }
+
+    /**
+     * @dataProvider provideWrappedServiceGetters
+     */
+    public function testServiceExceptionIsRethrownUnchanged(string $getter, string $serviceClass): void
+    {
+        $failure = new StorageFacadeServiceException('inner service');
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('get')->with($serviceClass)->willThrowException($failure);
+        $facade = new Psr11StorageFacade($container);
+
+        try {
+            $facade->{$getter}();
+            static::fail('The facade must throw');
+        } catch (StorageFacadeServiceException $exception) {
+            static::assertSame($failure, $exception);
+        }
+    }
+
+    /**
+     * @dataProvider provideCheckedServiceGetters
+     */
+    public function testServiceOfWrongTypeIsRejected(string $getter, string $serviceClass): void
+    {
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('get')->with($serviceClass)->willReturn(new \stdClass());
+        $facade = new Psr11StorageFacade($container);
+
+        try {
+            $facade->{$getter}();
+            static::fail('The facade must throw');
+        } catch (StorageFacadeServiceException $exception) {
+            static::assertSame($serviceClass, $exception->getService());
+            static::assertNull($exception->getPrevious());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, class-string}>
+     */
+    public function provideServiceGetters(): iterable
+    {
+        $facade = new \ReflectionClass(AbstractSingletonStorageFacade::class);
+
+        foreach ($facade->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            $returnType = $method->getReturnType();
+
+            if ($returnType instanceof \ReflectionNamedType && \strpos($method->getName(), 'get') === 0) {
+                /** @var class-string $serviceClass */
+                $serviceClass = $returnType->getName();
+
+                yield $method->getName() => [$method->getName(), $serviceClass];
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, class-string}>
+     */
+    public function provideWrappedServiceGetters(): iterable
+    {
+        foreach ($this->provideServiceGetters() as $name => $arguments) {
+            if (!\in_array($name, self::UNWRAPPED_GETTERS, true)) {
+                yield $name => $arguments;
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, class-string}>
+     */
+    public function provideCheckedServiceGetters(): iterable
+    {
+        foreach ($this->provideServiceGetters() as $name => $arguments) {
+            if (!\in_array($name, self::UNCHECKED_GETTERS, true)) {
+                yield $name => $arguments;
+            }
+        }
     }
 }
