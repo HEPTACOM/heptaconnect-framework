@@ -46,6 +46,7 @@
         "psr/simple-cache": "^1.0",
         "ramsey/uuid": "^3.5 || ^4",
         "riverline/multipart-parser": "^2.1",
+        "symfony/cache": "^4.4 || ^5.0 || ^6.0",
         "symfony/config": "^4.4 || ^5.0 || ^6.0",
         "symfony/dependency-injection": "^4.4 || ^5.0 || ^6.0",
         "symfony/event-dispatcher": "^4.0 || ^5.0 || ^6.0",
@@ -61,8 +62,7 @@
         "heptacom/flysystem-stream-wrapper": "^1.0",
         "infection/infection": ">=0.21",
         "nyholm/psr7": ">=1",
-        "php-http/curl-client": ">=2",
-        "symfony/cache": ">=3.2"
+        "php-http/curl-client": ">=2"
     },
     "replace": {
         "heptacom/heptaconnect-core": "*",
