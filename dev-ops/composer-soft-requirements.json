@@ -3,8 +3,7 @@
         "null", "true", "false",
         "static", "self", "parent",
         "array", "string", "int", "float", "bool", "iterable", "callable", "void", "object",
-        "ReflectionUnionType",
-        "Ramsey\\Uuid\\Type\\Hexadecimal"
+        "ReflectionUnionType"
     ],
     "php-core-extensions" : [
         "Core",
