@@ -129,6 +129,34 @@ final class RequestResponsePairDumperTest extends TestCase
         }
     }
 
+    public function testDumpedFilesAreNamedByCorrelationIdMessageTypeAndExtension(): void
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $portalNodeKey->method('withoutAlias')->willReturnSelf();
+
+        $formatter = $this->createMock(Psr7MessageFormatterContract::class);
+        $formatter->method('formatMessage')->willReturnCallback(
+            static fn (MessageInterface $message): string => $message instanceof RequestInterface ? 'request content' : 'response content'
+        );
+        $formatter->method('getFileExtension')->willReturnCallback(
+            static fn (MessageInterface $message): string => $message instanceof RequestInterface ? 'http' : 'bin'
+        );
+
+        $dumper = new ServerRequestCycleDumper($this->createPathProvider(), $formatter);
+        $dumper->dump(
+            new HttpHandlerStackIdentifier($portalNodeKey, 'foo-bar'),
+            new ServerRequestCycle(
+                Psr17FactoryDiscovery::findServerRequestFactory()->createServerRequest('GET', 'http://127.0.0.1/foo-bar'),
+                Psr17FactoryDiscovery::findResponseFactory()->createResponse(404)
+                    ->withHeader('X-HeptaConnect-Correlation-Id', 'correlation')
+            )
+        );
+
+        static::assertSame(['correlation.request.http', 'correlation.response.bin'], $this->getDumpedFiles());
+        static::assertStringEqualsFile(static::DUMP_DIR . '/correlation.request.http', 'request content');
+        static::assertStringEqualsFile(static::DUMP_DIR . '/correlation.response.bin', 'response content');
+    }
+
     private function getDumpedFiles(): array
     {
         $files = \scandir(static::DUMP_DIR);
