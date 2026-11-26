@@ -131,7 +131,8 @@ final class Psr7MessageRawHttpFormatterTest extends TestCase
 
     public function testResponseWithoutBodyIsFormattedWithoutBody(): void
     {
-        $response = (new Psr17Factory())->createResponse(204);
+        // nyholm/psr7 1.0 sets no reason phrase on its own
+        $response = (new Psr17Factory())->createResponse(204, 'No Content');
 
         static::assertSame(
             'HTTP/1.1 204 No Content' . \PHP_EOL . \PHP_EOL,

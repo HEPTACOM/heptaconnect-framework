@@ -89,7 +89,7 @@ final class ContractTest extends TestCase
             'services.php' => "<?php\n\n\$container->setParameter('from_php', 'php');\n",
         ]);
 
-        $package->buildContainer($containerBuilder);
+        self::buildContainerFromXml($package, $containerBuilder);
 
         static::assertSame([
             'from_yml' => 'yml',
@@ -106,7 +106,7 @@ final class ContractTest extends TestCase
             'services.xml' => $this->getXmlServiceFile(),
         ]);
 
-        $package->buildContainer($containerBuilder);
+        self::buildContainerFromXml($package, $containerBuilder);
 
         static::assertSame(['from_xml' => 'xml'], $containerBuilder->getParameterBag()->all());
     }
@@ -247,5 +247,17 @@ final class ContractTest extends TestCase
     </parameters>
 </container>
 XML;
+    }
+
+    private static function buildContainerFromXml(PackageContract $package, ContainerBuilder $containerBuilder): void
+    {
+        // the lowest symfony/config, that installs on PHP 8, calls libxml_disable_entity_loader, which PHP 8 deprecates
+        $errorReporting = \error_reporting(\error_reporting() & ~\E_DEPRECATED);
+
+        try {
+            $package->buildContainer($containerBuilder);
+        } finally {
+            \error_reporting($errorReporting);
+        }
     }
 }

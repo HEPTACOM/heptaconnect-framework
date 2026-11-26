@@ -102,7 +102,10 @@ final class StreamNormalizerTest extends TestCase
                 'code' => 1635462690,
             ]);
 
-        $stream = new SerializableStream(Psr17FactoryDiscovery::findStreamFactory()->createStream('contents'));
+        $contents = Psr17FactoryDiscovery::findStreamFactory()->createStream('contents');
+        // nyholm/psr7 1.0 leaves a created stream at its end
+        $contents->rewind();
+        $stream = new SerializableStream($contents);
         $norm = new StreamNormalizer($filesystem, new StreamPathContract(), $logger);
 
         static::assertSame($filename, $norm->normalize($stream, null, ['mediaId' => 'media-1']));
