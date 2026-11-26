@@ -138,7 +138,8 @@ run-infection: vendor .build
 	# Can be simplified when infection/infection#1283 is resolved
 	[[ -d .build/phpunit-logs ]] || mkdir -p .build/.phpunit-coverage
 	# infection needs the coverage; older php-code-coverage only reads the mode from the ini, not from XDEBUG_MODE
-	$(PHP) -dxdebug.mode=coverage vendor/bin/phpunit $(PHPUNIT_EXTRA_ARGS) --coverage-xml=.build/.phpunit-coverage/index.xml --log-junit=.build/.phpunit-coverage/infection.junit.xml
+	# infection looks for junit.xml first, and fails on more than one other *.junit.xml, like the one of run-phpunit
+	$(PHP) -dxdebug.mode=coverage vendor/bin/phpunit $(PHPUNIT_EXTRA_ARGS) --coverage-xml=.build/.phpunit-coverage/index.xml --log-junit=.build/.phpunit-coverage/junit.xml
 	$(PHP) vendor/bin/infection --min-covered-msi=58 --min-msi=22 --configuration=dev-ops/infection.json --coverage=../.build/.phpunit-coverage --show-mutations --no-interaction
 
 .PHONY: test
