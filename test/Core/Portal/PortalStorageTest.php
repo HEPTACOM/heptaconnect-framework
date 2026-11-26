@@ -481,17 +481,70 @@ final class PortalStorageTest extends TestCase
         static::assertSame([], $this->errors);
     }
 
-    public function testGetMultipleLogsAFailingStorageAndYieldsDefaults(): void
+    public function testGetMultipleDeletesNothingWhenEveryValueIsReadable(): void
+    {
+        $this->getAction->method('get')->willReturn([$this->createGetResult('a', 'stored a')]);
+        $this->deleteAction->expects(static::never())->method('delete');
+
+        static::assertSame(
+            ['a' => 'denormalized stored a', 'missing' => 'default'],
+            \iterable_to_array($this->storage->getMultiple(['a', 'missing'], 'default'))
+        );
+        static::assertSame([], $this->errors);
+    }
+
+    public function testGetMultipleLogsAFailingDeleteAndYieldsTheRemainingDefaults(): void
+    {
+        $this->getAction->method('get')->willReturn([
+            $this->createGetResult('a', 'stored a'),
+            $this->createGetResult('b', 'unsupported'),
+        ]);
+        $exception = new \RuntimeException('delete failed');
+        $this->deleteAction->expects(static::once())->method('delete')->willThrowException($exception);
+
+        static::assertSame(
+            ['a' => 'denormalized stored a', 'b' => 'default', 'missing' => 'default'],
+            \iterable_to_array($this->storage->getMultiple(['a', 'b', 'missing'], 'default'))
+        );
+        static::assertSame([
+            ['Failed deleting unreadable values in the portal storage', [
+                'code' => 1795696405,
+                'exception' => $exception,
+                'portalNodeKey' => $this->portalNodeKey,
+                'keys' => ['b'],
+            ]],
+        ], $this->errors);
+    }
+
+    public function testGetMultipleDeletesTheUnreadableValuesReadBeforeAFailingStorage(): void
     {
         $exception = new \RuntimeException('get failed');
-        $this->getAction->method('get')->willThrowException($exception);
+        $this->getAction->method('get')->willReturnCallback(function () use ($exception): iterable {
+            yield $this->createGetResult('a', 'unsupported');
+
+            throw $exception;
+        });
         $deleteCriteria = $this->expectDelete();
 
         static::assertSame(
             ['a' => 'default', 'b' => 'default'],
             \iterable_to_array($this->storage->getMultiple(['a', 'b'], 'default'))
         );
-        static::assertDeleteCriteria([], $deleteCriteria);
+        static::assertDeleteCriteria(['a'], $deleteCriteria);
+        static::assertCount(1, $this->errors);
+        static::assertSame(1631563058, $this->errors[0][1]['code']);
+    }
+
+    public function testGetMultipleLogsAFailingStorageAndYieldsDefaults(): void
+    {
+        $exception = new \RuntimeException('get failed');
+        $this->getAction->method('get')->willThrowException($exception);
+        $this->deleteAction->expects(static::never())->method('delete');
+
+        static::assertSame(
+            ['a' => 'default', 'b' => 'default'],
+            \iterable_to_array($this->storage->getMultiple(['a', 'b'], 'default'))
+        );
         static::assertSame([
             ['Failed getting multiple values from the portal storage', [
                 'code' => 1631563058,
