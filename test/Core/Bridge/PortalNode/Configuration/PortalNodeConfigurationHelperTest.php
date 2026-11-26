@@ -76,6 +76,20 @@ final class PortalNodeConfigurationHelperTest extends TestCase
         }
     }
 
+    public function testFailOnUnreadableJsonFile(): void
+    {
+        $helper = new PortalNodeConfigurationHelper();
+        $resolver = $helper->json(__DIR__ . '/../../../Fixture/_files/portal-node-configuration-missing.json');
+
+        try {
+            // the warning of the missing file is not what this test is about
+            @$resolver();
+            static::fail();
+        } catch (\RuntimeException $exception) {
+            static::assertSame(1795654022, $exception->getCode());
+        }
+    }
+
     public function testParseAndMapJson(): void
     {
         $helper = new PortalNodeConfigurationHelper();
