@@ -226,6 +226,10 @@ use PHPUnit\Framework\TestCase;
  * @covers \Heptacom\HeptaConnect\Storage\Base\Action\WebHttpHandlerConfiguration\Set\WebHttpHandlerConfigurationSetPayload
  * @covers \Heptacom\HeptaConnect\Storage\Base\Action\WebHttpHandlerConfiguration\Set\WebHttpHandlerConfigurationSetPayloads
  * @covers \Heptacom\HeptaConnect\Storage\Base\Contract\Action\Overview\OverviewCriteriaContract
+ * @covers \Heptacom\HeptaConnect\Storage\Base\FileReferenceRequestKeyCollection
+ * @covers \Heptacom\HeptaConnect\Storage\Base\IdentityRedirectKeyCollection
+ * @covers \Heptacom\HeptaConnect\Storage\Base\JobKeyCollection
+ * @covers \Heptacom\HeptaConnect\Storage\Base\RouteKeyCollection
  */
 class StorageActionParameterTest extends TestCase
 {
@@ -282,6 +286,18 @@ class StorageActionParameterTest extends TestCase
             $struct->{$setter}($value);
             static::assertSame($value, $struct->{$getter}(), $getter);
         }
+    }
+
+    /**
+     * @dataProvider provideCollections
+     *
+     * @param callable(iterable): AbstractCollection $factory
+     */
+    public function testCollectionsOnlyTakeItemsOfTheirType(callable $factory, object $item): void
+    {
+        $collection = $factory([new \stdClass(), $item, 'item']);
+
+        static::assertSame([$item], $collection->asArray());
     }
 
     public function provideStructGetters(): iterable
@@ -1110,6 +1126,97 @@ class StorageActionParameterTest extends TestCase
                 'setConfigurationKey' => 'other-config-key',
                 'setConfigurationValue' => ['config' => 'value'],
             ],
+        ];
+    }
+
+    public function provideCollections(): iterable
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $mappingComponent = new MappingComponentStruct($portalNodeKey, FirstEntity::class, 'external-1');
+
+        yield FileReferenceRequestKeyCollection::class => [
+            static fn (iterable $items) => new FileReferenceRequestKeyCollection($items),
+            $this->createMock(FileReferenceRequestKeyInterface::class),
+        ];
+
+        yield IdentityRedirectKeyCollection::class => [
+            static fn (iterable $items) => new IdentityRedirectKeyCollection($items),
+            $this->createMock(IdentityRedirectKeyInterface::class),
+        ];
+
+        yield JobKeyCollection::class => [
+            static fn (iterable $items) => new JobKeyCollection($items),
+            $this->createMock(JobKeyInterface::class),
+        ];
+
+        yield RouteKeyCollection::class => [
+            static fn (iterable $items) => new RouteKeyCollection($items),
+            $this->createMock(RouteKeyInterface::class),
+        ];
+
+        yield IdentityErrorCreatePayloads::class => [
+            static fn (iterable $items) => new IdentityErrorCreatePayloads($items),
+            new IdentityErrorCreatePayload($mappingComponent, new \RuntimeException()),
+        ];
+
+        yield IdentityErrorCreateResults::class => [
+            static fn (iterable $items) => new IdentityErrorCreateResults($items),
+            new IdentityErrorCreateResult($this->createMock(IdentityErrorKeyInterface::class)),
+        ];
+
+        yield IdentityPersistPayloadCollection::class => [
+            static fn (iterable $items) => new IdentityPersistPayloadCollection($items),
+            new IdentityPersistDeletePayload($this->createMock(MappingNodeKeyInterface::class)),
+        ];
+
+        yield IdentityRedirectCreatePayloadCollection::class => [
+            static fn (iterable $items) => new IdentityRedirectCreatePayloadCollection($items),
+            new IdentityRedirectCreatePayload($portalNodeKey, 'source-1', $portalNodeKey, 'target-1', FirstEntity::class),
+        ];
+
+        yield IdentityRedirectCreateResultCollection::class => [
+            static fn (iterable $items) => new IdentityRedirectCreateResultCollection($items),
+            new IdentityRedirectCreateResult($this->createMock(IdentityRedirectKeyInterface::class)),
+        ];
+
+        yield PortalNodeCreatePayloads::class => [
+            static fn (iterable $items) => new PortalNodeCreatePayloads($items),
+            new PortalNodeCreatePayload(Portal::class),
+        ];
+
+        yield PortalNodeCreateResults::class => [
+            static fn (iterable $items) => new PortalNodeCreateResults($items),
+            new PortalNodeCreateResult($portalNodeKey),
+        ];
+
+        yield PortalNodeAliasSetPayloads::class => [
+            static fn (iterable $items) => new PortalNodeAliasSetPayloads($items),
+            new PortalNodeAliasSetPayload($portalNodeKey, 'alias'),
+        ];
+
+        yield PortalNodeConfigurationSetPayloads::class => [
+            static fn (iterable $items) => new PortalNodeConfigurationSetPayloads($items),
+            new PortalNodeConfigurationSetPayload($portalNodeKey, null),
+        ];
+
+        yield PortalNodeStorageSetItems::class => [
+            static fn (iterable $items) => new PortalNodeStorageSetItems($items),
+            new PortalNodeStorageSetItem('storage-key', 'value', 'type', null),
+        ];
+
+        yield RouteCreatePayloads::class => [
+            static fn (iterable $items) => new RouteCreatePayloads($items),
+            new RouteCreatePayload($portalNodeKey, $portalNodeKey, FirstEntity::class),
+        ];
+
+        yield RouteCreateResults::class => [
+            static fn (iterable $items) => new RouteCreateResults($items),
+            new RouteCreateResult($this->createMock(RouteKeyInterface::class)),
+        ];
+
+        yield WebHttpHandlerConfigurationSetPayloads::class => [
+            static fn (iterable $items) => new WebHttpHandlerConfigurationSetPayloads($items),
+            new WebHttpHandlerConfigurationSetPayload($portalNodeKey, 'path', 'config-key'),
         ];
     }
 
