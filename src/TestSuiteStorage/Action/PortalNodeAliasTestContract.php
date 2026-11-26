@@ -49,8 +49,10 @@ abstract class PortalNodeAliasTestContract extends TestCase
         ));
 
         static::assertCount(2, $createResults);
-        $portalA = $createResults[0]->getPortalNodeKey();
-        $portalB = $createResults[1]->getPortalNodeKey();
+        $portalA = $portalNodeKeys->first();
+        $portalB = $portalNodeKeys->last();
+        static::assertNotNull($portalA);
+        static::assertNotNull($portalB);
 
         $setAlias->set(new PortalNodeAliasSetPayloads([
             new PortalNodeAliasSetPayload($portalA, 'portal-a'),

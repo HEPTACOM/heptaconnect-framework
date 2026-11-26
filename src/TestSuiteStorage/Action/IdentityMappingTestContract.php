@@ -104,11 +104,11 @@ abstract class IdentityMappingTestContract extends TestCase
         $facade = $this->createStorageFacade();
         $portalNodeDelete = $facade->getPortalNodeDeleteAction();
 
-        $portalNodeDelete->delete(new PortalNodeDeleteCriteria(new PortalNodeKeyCollection([
+        $portalNodeDelete->delete(new PortalNodeDeleteCriteria(new PortalNodeKeyCollection(\array_filter([
             $this->portalA,
             $this->portalB,
             $this->portalC,
-        ])));
+        ]))));
         $this->portalA = null;
         $this->portalB = null;
         $this->portalC = null;
