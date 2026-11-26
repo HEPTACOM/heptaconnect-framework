@@ -1,6 +1,3 @@
-includes:
-	# the findings of the code before the pipeline ran PHPStan again, see the commit that added it
-	- phpstan-baseline.neon
 rules:
 	- Heptacom\HeptaConnect\DevOps\PhpStan\Rule\ContractsHaveDocumentationRule
 	- Heptacom\HeptaConnect\DevOps\PhpStan\Rule\DoNotUseGlobBraceRule
@@ -9,8 +6,7 @@ rules:
 parameters:
 	checkMissingIterableValueType: false
 	inferPrivatePropertyTypeFromConstructor: true
-	# the pipeline analyses against the highest and the lowest dependencies, which do not report the same errors
-	reportUnmatchedIgnoredErrors: false
+	treatPhpDocTypesAsCertain: false
 	paths:
 		- ../dev-ops/bin/phpstan/src/
 		- ../src/Core/
@@ -24,35 +20,20 @@ parameters:
 		- ../vendor/
 	ignoreErrors:
 		-
-			message: '#Return type \([a-zA-Z0-9\\_]+\) of method [a-zA-Z0-9\\_]+::(add|sub)\(\) should be covariant with return type \(static\(DateTime\)\) of method DateTime::(add|sub)\(\)#'
-			path: ../src/DatasetBase/Date.php
-		-
 			message: '#Unsafe usage of new static\(\)#'
 			path: ../src/DatasetBase/Support/SetStateTrait.php
 		-
 			message: '#^Variable (method call|property access) on object\.$#'
 			path: ../src/DatasetBase/Support/AbstractCollection.php
 		-
-			message: '#^Method Heptacom\\HeptaConnect\\Dataset\\Base\\Translatable\\ScalarCollection\\AbstractTranslatableScalarCollection::getInitialValue\(\) return type with generic interface Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\CollectionInterface does not specify its types: T$#'
-			path: ../src/DatasetBase/Translatable/ScalarCollection/AbstractTranslatableScalarCollection.php
+			# DatasetEntityContract keeps the deferral API, until it is removed in 0.10
+			message: '#^(Class Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract implements deprecated interface Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DeferralAwareInterface|Usage of deprecated trait Heptacom\\HeptaConnect\\Dataset\\Base\\Support\\DeferralAwareTrait in class Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract):#'
+			path: ../src/DatasetBase/Contract/DatasetEntityContract.php
 		-
-			# never trust user input
-			message: '#Instanceof between Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract and Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract will always evaluate to true.#'
-			path: ../src/PortalBase/Emission/Contract/EmitterContract.php
+			# PackageContract keeps the path methods in their trait, until they move into the class in 0.10
+			message: '#^Usage of deprecated trait Heptacom\\HeptaConnect\\Portal\\Base\\Portal\\Contract\\PathMethodsTrait in class Heptacom\\HeptaConnect\\Portal\\Base\\Portal\\Contract\\PackageContract:#'
+			path: ../src/PortalBase/Portal/Contract/PackageContract.php
 		-
-			# never trust user input
-			message: '#Instanceof between Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract and Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract will always evaluate to true.#'
-			path: ../src/PortalBase/Exploration/Contract/ExplorerContract.php
-		-
-			# never trust user input
-			message: '#Instanceof between Heptacom\\HeptaConnect\\Portal\\Base\\Mapping\\Contract\\MappingInterface and Heptacom\\HeptaConnect\\Portal\\Base\\Mapping\\Contract\\MappingInterface will always evaluate to true.#'
-			path: ../src/StorageBase/TypedMappingCollection.php
-		-
-			# psr/log 3 types the $message parameter of LoggerInterface::log() as string|Stringable, but this
-			# package still supports PHP 7.4 where union types are a parse error, so these log() overrides must
-			# keep $message untyped. Contravariant-safe (no runtime break) — phpstan strictness only.
-			message: '#^Method [a-zA-Z0-9\\_]+::log\(\) has parameter \$message with no type specified\.$#'
-			paths:
-				- ../src/Core/Component/Logger/ExceptionCodeLogger.php
-				- ../src/Core/Component/Logger/FlowComponentCodeOriginFinderLogger.php
-				- ../src/Core/Portal/PortalLogger.php
+			# the core keeps throwing its own exception for callers that catch it, until it is removed in 0.10
+			message: '#^Instantiation of deprecated class Heptacom\\HeptaConnect\\Core\\Portal\\Exception\\DelegatingLoaderLoadException:#'
+			path: ../src/Core/Portal/PortalStackServiceContainerBuilder.php
