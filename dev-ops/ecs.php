@@ -50,6 +50,8 @@ use Symplify\CodingStandard\Fixer\ArrayNotation\StandaloneLineInMultilineArrayFi
 use Symplify\EasyCodingStandard\ValueObject\Option;
 use Symplify\EasyCodingStandard\ValueObject\Set\SetList;
 
+// the fixers come from the php-cs-fixer that bin/easy-coding-standard/composer.json pins, not from the copy ECS ships,
+// as its autoloader takes precedence; so changing that pin changes how the code is fixed
 return static function (ContainerConfigurator $containerConfigurator): void {
     $services = $containerConfigurator->services();
 

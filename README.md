@@ -21,6 +21,8 @@ See the attached [CHANGELOG.md](./CHANGELOG.md) file for a complete version hist
 
 * Make
 * Any debugging/coverage php extension like xdebug or pcov
+* PHP 7.4 or 8.0 for the code style targets `make cs-php` and `make cs-fix-php`, which `make cs` and `make cs-fix` run too,
+  as the php-cs-fixer they use does not run on later versions; choose the binary with e.g. `make PHP=php7.4 cs-fix`
 
 
 ## Contributing
