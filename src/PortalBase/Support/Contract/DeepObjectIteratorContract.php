@@ -7,7 +7,7 @@ namespace Heptacom\HeptaConnect\Portal\Base\Support\Contract;
 class DeepObjectIteratorContract
 {
     /**
-     * @var array<class-string, \ReflectionProperty[]>
+     * @var array<string, \ReflectionProperty[]>
      */
     private array $reflectionProperties = [];
 
@@ -96,9 +96,11 @@ class DeepObjectIteratorContract
     }
 
     /**
-     * @param class-string|\ReflectionClass $className
+     * @param class-string|\ReflectionClass<object> $className
      *
      * @throws \ReflectionException
+     *
+     * @return \ReflectionProperty[]
      */
     private function getClassPropertiesAccessor($className): array
     {

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Document the parameter `$entityType` of `\Heptacom\HeptaConnect\Portal\Base\Emission\Contract\EmitContextInterface::markAsFailed` as class name of a `\Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract`
+- Key flow components without priority by `0` in `\Heptacom\HeptaConnect\Portal\Base\Builder\FlowComponent`, when no default priority is set, instead of `null`
 - Make `\Heptacom\HeptaConnect\Portal\Base\Builder\FlowComponent` final, as every implementation of an interface is
 - Narrow constraint for composer dependency `psr/simple-cache: ^1.0.1`, as earlier versions document the TTL as the unknown class `\Psr\SimpleCache\DateInterval` instead of `\DateInterval`
 - Narrow constraint for composer dependency `psr/log: ^1.1 || ^2.0 || ^3.0`, as earlier versions document `\Psr\Log\LoggerAwareInterface::setLogger` and `\Psr\Log\LoggerInterface::log` to return `null` instead of `void`

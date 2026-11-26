@@ -26,15 +26,14 @@ use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverContract;
 use Heptacom\HeptaConnect\Portal\Base\StatusReporting\Contract\StatusReporterContract;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandlerContract;
 use Psr\Log\LoggerAwareInterface;
-use Psr\Log\LoggerAwareTrait;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 final class FlowComponent implements LoggerAwareInterface
 {
-    use LoggerAwareTrait;
+    private LoggerInterface $logger;
 
-    private ?int $defaultPriority = null;
+    private int $defaultPriority = 0;
 
     /**
      * @var ExplorerToken[]
@@ -156,7 +155,7 @@ final class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<ExplorerContract>
+     * @return iterable<int, ExplorerContract>
      */
     public function buildExplorers(): iterable
     {
@@ -169,7 +168,7 @@ final class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<EmitterContract>
+     * @return iterable<int, EmitterContract>
      */
     public function buildEmitters(): iterable
     {
@@ -186,7 +185,7 @@ final class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<ReceiverContract>
+     * @return iterable<int, ReceiverContract>
      */
     public function buildReceivers(): iterable
     {
@@ -203,7 +202,7 @@ final class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<StatusReporterContract>
+     * @return iterable<int, StatusReporterContract>
      */
     public function buildStatusReporters(): iterable
     {
@@ -216,7 +215,7 @@ final class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<HttpHandlerContract>
+     * @return iterable<int, HttpHandlerContract>
      */
     public function buildHttpHandlers(): iterable
     {
@@ -256,12 +255,17 @@ final class FlowComponent implements LoggerAwareInterface
 
     public function reset(): void
     {
-        $this->defaultPriority = null;
+        $this->defaultPriority = 0;
         self::$explorerTokens = [];
         self::$emitterTokens = [];
         self::$receiverTokens = [];
         self::$statusReporterTokens = [];
         self::$httpHandlerTokens = [];
+    }
+
+    public function setLogger(LoggerInterface $logger): void
+    {
+        $this->logger = $logger;
     }
 
     public function setDefaultPriority(int $defaultPriority): void
@@ -274,13 +278,11 @@ final class FlowComponent implements LoggerAwareInterface
         $format = '%sBuilder: You implement both "%s" and "%s". The "%s" method will not be executed.';
         $message = \sprintf($format, $builder, $method, $dropped, $dropped);
 
-        if ($this->logger instanceof LoggerInterface) {
-            $this->logger->warning($message, [
-                'code' => 1636791700,
-                'builder' => $builder,
-                'method' => $method,
-                'dropped' => $dropped,
-            ]);
-        }
+        $this->logger->warning($message, [
+            'code' => 1636791700,
+            'builder' => $builder,
+            'method' => $method,
+            'dropped' => $dropped,
+        ]);
     }
 }

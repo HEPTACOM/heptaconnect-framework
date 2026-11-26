@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptacom\HeptaConnect\Portal\Base\Emission\Contract;
 
+use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
 use Heptacom\HeptaConnect\Portal\Base\Portal\Contract\PortalNodeContextInterface;
 
 /**
@@ -21,6 +22,8 @@ interface EmitContextInterface extends PortalNodeContextInterface
 
     /**
      * Store an exception attached to the given identity to be reviewed later.
+     *
+     * @param class-string<DatasetEntityContract> $entityType
      */
     public function markAsFailed(string $externalId, string $entityType, \Throwable $throwable): void;
 }

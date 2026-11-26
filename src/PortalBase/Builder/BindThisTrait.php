@@ -8,17 +8,16 @@ trait BindThisTrait
 {
     private function bindThis(\Closure $closure): \Closure
     {
-        \set_error_handler(static function (): void {
-        });
+        \set_error_handler(static fn (): bool => true);
 
         try {
-            if ($c = \Closure::bind($closure, $this)) {
-                $closure = $c;
-            }
+            // binding fails with a warning and null, e.g. for a static closure
+            /** @var \Closure|null $bound */
+            $bound = \Closure::bind($closure, $this);
         } finally {
             \restore_error_handler();
         }
 
-        return $closure;
+        return $bound ?? $closure;
     }
 }

@@ -126,9 +126,7 @@ abstract class EmitterContract
                 continue;
             }
 
-            if ($entity instanceof DatasetEntityContract) {
-                yield $key => $entity;
-            }
+            yield $key => $entity;
         }
     }
 
