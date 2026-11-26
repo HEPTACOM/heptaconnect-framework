@@ -248,7 +248,7 @@ final class ReceptionHandlerTest extends TestCase
         yield 'unsupported storage key' => ['unsupported storage key', 0];
     }
 
-    public function testGroupWithLockHeldElsewhereIsSkipped(): void
+    public function testGroupWithLockHeldElsewhereIsFailed(): void
     {
         $route = $this->createRouteKey('route-1');
         $this->routes = [$this->createRoute($route, $this->source, $this->target)];
@@ -265,11 +265,15 @@ final class ReceptionHandlerTest extends TestCase
 
         $jobKeys = [$jobB->getJobKey(), $jobC->getJobKey()];
 
-        // the job of the locked group is neither started, finished nor failed, and nothing is logged about it
-        static::assertSame([], $this->logs);
+        static::assertSame([[
+            'error',
+            'Reception job failed, as another process receives the same entity',
+            ['code' => 1795722768, 'jobKeys' => [$jobA->getJobKey()]],
+        ]], $this->logs);
         static::assertSame([
             ['routes', [$route]],
             ['lock', $this->lockName('source', 'target', 'a')],
+            ['fail', [$jobA->getJobKey()], 'Another process receives the same entity at the same time'],
             ['lock', $this->lockName('source', 'target', 'b')],
             ['lock', $this->lockName('source', 'target', 'c')],
             ['map', $this->source, [$entityB, $entityC]],
