@@ -265,6 +265,7 @@ final class ReceptionHandlerTest extends TestCase
 
         $jobKeys = [$jobB->getJobKey(), $jobC->getJobKey()];
 
+        // the job of the locked group is neither started, finished nor failed, and nothing is logged about it
         static::assertSame([], $this->logs);
         static::assertSame([
             ['routes', [$route]],

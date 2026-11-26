@@ -56,10 +56,11 @@ final class IntegerCollectionTest extends TestCase
         static::assertSame(-994, $collection->sum());
     }
 
-    public function testSumStaysAnIntegerOnOverflow(): void
+    public function testSumIsCastToAnIntegerOnOverflow(): void
     {
         $collection = new IntegerCollection([\PHP_INT_MAX, 1]);
 
+        // only the type is kept, the value is not exact on overflow
         static::assertIsInt($collection->sum());
     }
 }
