@@ -26,12 +26,16 @@ use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverContract;
 use Heptacom\HeptaConnect\Portal\Base\StatusReporting\Contract\StatusReporterContract;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandlerContract;
 use Psr\Log\LoggerAwareInterface;
+use Psr\Log\LoggerAwareTrait;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
-final class FlowComponent implements LoggerAwareInterface
+/**
+ * @final This class will become final in version 0.10
+ */
+class FlowComponent implements LoggerAwareInterface
 {
-    private LoggerInterface $logger;
+    use LoggerAwareTrait;
 
     private int $defaultPriority = 0;
 
@@ -263,11 +267,6 @@ final class FlowComponent implements LoggerAwareInterface
         self::$httpHandlerTokens = [];
     }
 
-    public function setLogger(LoggerInterface $logger): void
-    {
-        $this->logger = $logger;
-    }
-
     public function setDefaultPriority(int $defaultPriority): void
     {
         $this->defaultPriority = $defaultPriority;
@@ -278,11 +277,16 @@ final class FlowComponent implements LoggerAwareInterface
         $format = '%sBuilder: You implement both "%s" and "%s". The "%s" method will not be executed.';
         $message = \sprintf($format, $builder, $method, $dropped, $dropped);
 
-        $this->logger->warning($message, [
-            'code' => 1636791700,
-            'builder' => $builder,
-            'method' => $method,
-            'dropped' => $dropped,
-        ]);
+        /** @var LoggerInterface|null $logger the LoggerAwareTrait of psr/log 1.1.0 documents the property as not nullable */
+        $logger = $this->logger;
+
+        if ($logger instanceof LoggerInterface) {
+            $logger->warning($message, [
+                'code' => 1636791700,
+                'builder' => $builder,
+                'method' => $method,
+                'dropped' => $dropped,
+            ]);
+        }
     }
 }

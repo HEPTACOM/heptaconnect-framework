@@ -236,6 +236,22 @@ final class FlowComponentTest extends TestCase
         static::assertSame($response, $handlers[0]->handle($request, $response, $context, $stack));
     }
 
+    public function testBuildHttpHandlersWithConflictsWithoutLogger(): void
+    {
+        $flowComponent = new class() extends FlowComponent {
+            public function __construct()
+            {
+            }
+        };
+        $response = $this->createMock(ResponseInterface::class);
+
+        $flowComponent->reset();
+        $flowComponent->setDefaultPriority(0);
+        FlowComponent::httpHandler('foobar')->run(static fn () => $response)->get(static fn () => $response);
+
+        static::assertCount(1, \iterable_to_array($flowComponent->buildHttpHandlers()));
+    }
+
     public function testFailClosuresThatDoNotReturnResponses(): void
     {
         $flowComponent = new FlowComponent();
