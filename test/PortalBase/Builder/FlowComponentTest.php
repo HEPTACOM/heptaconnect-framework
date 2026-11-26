@@ -32,6 +32,7 @@ use Heptacom\HeptaConnect\Portal\Base\StatusReporting\Contract\StatusReporterCon
 use Heptacom\HeptaConnect\Portal\Base\StatusReporting\Contract\StatusReportingContextInterface;
 use Heptacom\HeptaConnect\Portal\Base\StatusReporting\StatusReporterStack;
 use Heptacom\HeptaConnect\Portal\Base\Test\Fixture\FirstEntity;
+use Heptacom\HeptaConnect\Portal\Base\Test\Fixture\SecondEntity;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandleContextInterface;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandlerContract;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\HttpHandlerStack;
@@ -43,23 +44,41 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 
 /**
+ * @covers \Heptacom\HeptaConnect\Core\Portal\PortalConfiguration
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\DatasetEntityCollection
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractObjectCollection
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\BindThisTrait
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Builder\EmitterBuilder
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Builder\ExplorerBuilder
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Builder\HttpHandlerBuilder
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Builder\ReceiverBuilder
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Builder\StatusReporterBuilder
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Component\Emitter
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Component\Explorer
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Component\HttpHandler
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Component\Receiver
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Component\StatusReporter
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Exception\InvalidResultException
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\FlowComponent
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\ResolveArgumentsTrait
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Support\BuilderPriorityTrait
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Support\TokenPriorityTrait
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Token\EmitterToken
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Token\ExplorerToken
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Token\HttpHandlerToken
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Token\ReceiverToken
  * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Token\StatusReporterToken
- * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Component\HttpHandler
- * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Exception\InvalidResultException
- * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\BindThisTrait
- * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\FlowComponent
- * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\Token\HttpHandlerToken
- * @covers \Heptacom\HeptaConnect\Portal\Base\Builder\ResolveArgumentsTrait
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Emission\Contract\EmitterContract
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Emission\EmitterStack
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExplorerContract
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Exploration\ExplorerStack
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverContract
+ * @covers \Heptacom\HeptaConnect\Portal\Base\Reception\ReceiverStack
+ * @covers \Heptacom\HeptaConnect\Portal\Base\StatusReporting\Contract\StatusReporterContract
+ * @covers \Heptacom\HeptaConnect\Portal\Base\StatusReporting\StatusReporterStack
  * @covers \Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandlerContract
  * @covers \Heptacom\HeptaConnect\Portal\Base\Web\Http\HttpHandlerStack
  */
@@ -546,5 +565,204 @@ final class FlowComponentTest extends TestCase
             StatusReporter::TOPIC_HEALTH,
             '',
         ], $supports);
+    }
+
+    public function testBuildExplorersFromTheirTokens(): void
+    {
+        $flowComponent = new FlowComponent();
+        $flowComponent->reset();
+        $flowComponent->setDefaultPriority(10);
+        $run = static fn (): array => [];
+        $isAllowed = static fn (): bool => true;
+
+        FlowComponent::explorer(FirstEntity::class, $run, $isAllowed);
+        FlowComponent::explorer(SecondEntity::class)->run($run)->isAllowed($isAllowed)->priority(20);
+        FlowComponent::explorer(FirstEntity::class);
+
+        $explorers = $this->collect($flowComponent->buildExplorers());
+
+        static::assertSame([10, 20, 10], \array_column($explorers, 0));
+        static::assertSame([
+            [FirstEntity::class, $run, $isAllowed],
+            [SecondEntity::class, $run, $isAllowed],
+            [FirstEntity::class, null, null],
+        ], \array_map(static fn (Explorer $explorer): array => [
+            $explorer->supports(),
+            $explorer->getRunMethod(),
+            $explorer->getIsAllowedMethod(),
+        ], \array_column($explorers, 1)));
+        static::assertSame([], $this->collect($flowComponent->buildExplorers()));
+    }
+
+    public function testBuildEmittersFromTheirTokens(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $flowComponent = new FlowComponent();
+        $flowComponent->setLogger($logger);
+        $flowComponent->reset();
+        $flowComponent->setDefaultPriority(10);
+        $run = static fn (): ?FirstEntity => null;
+        $extend = static fn (FirstEntity $entity): FirstEntity => $entity;
+        $batch = static fn (): array => [];
+
+        FlowComponent::emitter(FirstEntity::class, $run, $extend, $batch);
+        FlowComponent::emitter(SecondEntity::class)->run($run)->priority(20);
+        FlowComponent::emitter(FirstEntity::class)->batch($batch);
+        FlowComponent::emitter(FirstEntity::class)->extend($extend);
+        FlowComponent::emitter(FirstEntity::class);
+
+        $logger->expects(static::once())->method('warning')->with(
+            'EmitterBuilder: You implement both "run" and "batch". The "batch" method will not be executed.',
+            [
+                'code' => 1636791700,
+                'builder' => 'Emitter',
+                'method' => 'run',
+                'dropped' => 'batch',
+            ]
+        );
+
+        $emitters = $this->collect($flowComponent->buildEmitters());
+
+        static::assertSame([10, 20, 10, 10, 10], \array_column($emitters, 0));
+        static::assertSame([
+            [FirstEntity::class, $run, $extend, $batch],
+            [SecondEntity::class, $run, null, null],
+            [FirstEntity::class, null, null, $batch],
+            [FirstEntity::class, null, $extend, null],
+            [FirstEntity::class, null, null, null],
+        ], \array_map(static fn (Emitter $emitter): array => [
+            $emitter->supports(),
+            $emitter->getRunMethod(),
+            $emitter->getExtendMethod(),
+            $emitter->getBatchMethod(),
+        ], \array_column($emitters, 1)));
+        static::assertSame([], $this->collect($flowComponent->buildEmitters()));
+    }
+
+    public function testBuildReceiversFromTheirTokens(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $flowComponent = new FlowComponent();
+        $flowComponent->setLogger($logger);
+        $flowComponent->reset();
+        $flowComponent->setDefaultPriority(10);
+        $run = static function (): void {
+        };
+        $batch = static function (): void {
+        };
+
+        FlowComponent::receiver(FirstEntity::class, $run, $batch);
+        FlowComponent::receiver(SecondEntity::class)->run($run)->priority(20);
+        FlowComponent::receiver(FirstEntity::class)->batch($batch);
+        FlowComponent::receiver(FirstEntity::class);
+
+        $logger->expects(static::once())->method('warning')->with(
+            'ReceiverBuilder: You implement both "run" and "batch". The "batch" method will not be executed.',
+            [
+                'code' => 1636791700,
+                'builder' => 'Receiver',
+                'method' => 'run',
+                'dropped' => 'batch',
+            ]
+        );
+
+        $receivers = $this->collect($flowComponent->buildReceivers());
+
+        static::assertSame([10, 20, 10, 10], \array_column($receivers, 0));
+        static::assertSame([
+            [FirstEntity::class, $run, $batch],
+            [SecondEntity::class, $run, null],
+            [FirstEntity::class, null, $batch],
+            [FirstEntity::class, null, null],
+        ], \array_map(static fn (Receiver $receiver): array => [
+            $receiver->supports(),
+            $receiver->getRunMethod(),
+            $receiver->getBatchMethod(),
+        ], \array_column($receivers, 1)));
+        static::assertSame([], $this->collect($flowComponent->buildReceivers()));
+    }
+
+    public function testBuildStatusReportersFromTheirTokens(): void
+    {
+        $flowComponent = new FlowComponent();
+        $flowComponent->reset();
+        $flowComponent->setDefaultPriority(10);
+        $run = static fn (): bool => true;
+
+        FlowComponent::statusReporter(StatusReporterContract::TOPIC_HEALTH, $run);
+        FlowComponent::statusReporter(StatusReporterContract::TOPIC_INFO)->run($run)->priority(20);
+        FlowComponent::statusReporter(StatusReporterContract::TOPIC_CONFIG);
+
+        $statusReporters = $this->collect($flowComponent->buildStatusReporters());
+
+        static::assertSame([10, 20, 10], \array_column($statusReporters, 0));
+        static::assertSame([
+            [StatusReporterContract::TOPIC_HEALTH, $run],
+            [StatusReporterContract::TOPIC_INFO, $run],
+            [StatusReporterContract::TOPIC_CONFIG, null],
+        ], \array_map(static fn (StatusReporter $statusReporter): array => [
+            $statusReporter->supportsTopic(),
+            $statusReporter->getRunMethod(),
+        ], \array_column($statusReporters, 1)));
+        static::assertSame([], $this->collect($flowComponent->buildStatusReporters()));
+    }
+
+    public function testBuildHttpHandlersFromTheirTokens(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $flowComponent = new FlowComponent();
+        $flowComponent->setLogger($logger);
+        $flowComponent->reset();
+        $flowComponent->setDefaultPriority(10);
+        $run = static fn (ResponseInterface $response): ResponseInterface => $response;
+
+        FlowComponent::httpHandler('run', $run);
+        FlowComponent::httpHandler('get')->get($run)->post($run)->priority(20);
+        FlowComponent::httpHandler('none');
+
+        $logger->expects(static::never())->method('warning');
+
+        $httpHandlers = $this->collect($flowComponent->buildHttpHandlers());
+
+        static::assertSame([10, 20, 10], \array_column($httpHandlers, 0));
+        static::assertSame([
+            ['run', $run, null, null],
+            ['get', null, $run, $run],
+            ['none', null, null, null],
+        ], \array_map(static fn (HttpHandler $httpHandler): array => [
+            $httpHandler->getPath(),
+            $httpHandler->getRunMethod(),
+            $httpHandler->getGetMethod(),
+            $httpHandler->getPostMethod(),
+        ], \array_column($httpHandlers, 1)));
+        static::assertSame([], $this->collect($flowComponent->buildHttpHandlers()));
+    }
+
+    public function testImplementationConflictsAreIgnoredWithoutLogger(): void
+    {
+        $flowComponent = new class() extends FlowComponent {
+            public function __construct()
+            {
+            }
+        };
+        $flowComponent->reset();
+
+        FlowComponent::emitter(FirstEntity::class)->run(static fn (): ?FirstEntity => null)->batch(static fn (): array => []);
+
+        static::assertCount(1, $this->collect($flowComponent->buildEmitters()));
+    }
+
+    /**
+     * @return array<int, array{0: mixed, 1: mixed}>
+     */
+    private function collect(iterable $items): array
+    {
+        $result = [];
+
+        foreach ($items as $key => $item) {
+            $result[] = [$key, $item];
+        }
+
+        return $result;
     }
 }
