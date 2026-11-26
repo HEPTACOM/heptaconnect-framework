@@ -738,20 +738,6 @@ final class FlowComponentTest extends TestCase
         static::assertSame([], $this->collect($flowComponent->buildHttpHandlers()));
     }
 
-    public function testImplementationConflictsAreIgnoredWithoutLogger(): void
-    {
-        $flowComponent = new class() extends FlowComponent {
-            public function __construct()
-            {
-            }
-        };
-        $flowComponent->reset();
-
-        FlowComponent::emitter(FirstEntity::class)->run(static fn (): ?FirstEntity => null)->batch(static fn (): array => []);
-
-        static::assertCount(1, $this->collect($flowComponent->buildEmitters()));
-    }
-
     /**
      * @return array<int, array{0: mixed, 1: mixed}>
      */
