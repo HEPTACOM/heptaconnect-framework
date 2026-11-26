@@ -6,9 +6,11 @@ namespace Heptacom\HeptaConnect\Core\Test\Portal;
 
 use Heptacom\HeptaConnect\Core\Portal\PortalStorage;
 use Heptacom\HeptaConnect\Core\Portal\PortalStorageFactory;
+use Heptacom\HeptaConnect\Core\Portal\PreviewPortalNodeStorage;
 use Heptacom\HeptaConnect\Core\Storage\NormalizationRegistry;
 use Heptacom\HeptaConnect\Core\Storage\Normalizer\SerializableDenormalizer;
 use Heptacom\HeptaConnect\Core\Storage\Normalizer\SerializableNormalizer;
+use Heptacom\HeptaConnect\Portal\Base\StorageKey\Contract\PortalNodeKeyInterface;
 use Heptacom\HeptaConnect\Portal\Base\Test\Fixture\Portal;
 use Heptacom\HeptaConnect\Storage\Base\Action\PortalNodeStorage\Listing\PortalNodeStorageListResult;
 use Heptacom\HeptaConnect\Storage\Base\Contract\Action\PortalNodeStorage\PortalNodeStorageClearActionInterface;
@@ -22,9 +24,15 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
+ * @covers \Heptacom\HeptaConnect\Core\Portal\PortalStorage
  * @covers \Heptacom\HeptaConnect\Core\Portal\PortalStorageFactory
  * @covers \Heptacom\HeptaConnect\Core\Portal\PreviewPortalNodeStorage
  * @covers \Heptacom\HeptaConnect\Core\Storage\NormalizationRegistry
+ * @covers \Heptacom\HeptaConnect\Core\Storage\Normalizer\SerializableDenormalizer
+ * @covers \Heptacom\HeptaConnect\Core\Storage\Normalizer\SerializableNormalizer
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection
+ * @covers \Heptacom\HeptaConnect\Storage\Base\Action\PortalNodeStorage\Listing\PortalNodeStorageListCriteria
+ * @covers \Heptacom\HeptaConnect\Storage\Base\Action\PortalNodeStorage\PortalNodeStorageItemContract
  * @covers \Heptacom\HeptaConnect\Storage\Base\PreviewPortalNodeKey
  */
 class PortalNodeStorageTest extends TestCase
@@ -69,6 +77,22 @@ class PortalNodeStorageTest extends TestCase
         \iterable_to_array($storage->list());
         $storage->set('foo', 'bar');
         $storage->setMultiple(['foo' => 'bar']);
+    }
+
+    public function testOnlyPreviewPortalNodesGetAPreviewStorage(): void
+    {
+        $factory = new PortalStorageFactory(
+            new NormalizationRegistry([], []),
+            $this->createMock(PortalNodeStorageClearActionInterface::class),
+            $this->createMock(PortalNodeStorageDeleteActionInterface::class),
+            $this->createMock(PortalNodeStorageGetActionInterface::class),
+            $this->createMock(PortalNodeStorageListActionInterface::class),
+            $this->createMock(PortalNodeStorageSetActionInterface::class),
+            new NullLogger()
+        );
+
+        static::assertInstanceOf(PreviewPortalNodeStorage::class, $factory->createPortalStorage(new PreviewPortalNodeKey(Portal::class)));
+        static::assertInstanceOf(PortalStorage::class, $factory->createPortalStorage($this->createMock(PortalNodeKeyInterface::class)));
     }
 
     public function testListWillContinueReturnEntriesEvenIfOneCanNotBeParsed(): void
