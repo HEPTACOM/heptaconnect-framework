@@ -57,7 +57,9 @@ abstract class AbstractTranslatableScalarCollection extends AbstractTranslatable
 
     protected function isValidValue($value): bool
     {
-        return $value instanceof $this->fallback;
+        $initialValue = $this->getInitialValue();
+
+        return $value instanceof $initialValue;
     }
 
     /**
