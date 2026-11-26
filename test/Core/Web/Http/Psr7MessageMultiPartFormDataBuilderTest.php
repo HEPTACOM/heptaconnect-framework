@@ -21,18 +21,54 @@ final class Psr7MessageMultiPartFormDataBuilderTest extends TestCase
         );
     }
 
-    public function testAFileWithoutClientFilenameIsSentWithAnEmptyOne(): void
+    /**
+     * @dataProvider provideMissingMetadata
+     */
+    public function testAFileWithoutClientFilenameIsSentAsBlob(?string $clientFilename): void
     {
-        static::assertStringContainsString(
-            'Content-Disposition: form-data; name="upload"; filename*="utf-8\'\'"',
-            $this->buildBody(null)
-        );
+        $body = $this->buildBody($clientFilename);
+
+        static::assertStringContainsString('Content-Disposition: form-data; name="upload"; filename*="utf-8\'\'blob"', $body);
+        static::assertStringContainsString('Content-Type: text/plain', $body);
     }
 
-    private function buildBody(?string $clientFilename): string
+    /**
+     * @dataProvider provideMissingMetadata
+     */
+    public function testAFileWithoutClientMediaTypeIsSentAsOctetStream(?string $clientMediaType): void
+    {
+        $body = $this->buildBody('report.txt', $clientMediaType);
+
+        static::assertStringContainsString('Content-Disposition: form-data; name="upload"; filename*="utf-8\'\'report.txt"', $body);
+        static::assertStringContainsString('Content-Type: application/octet-stream', $body);
+    }
+
+    public function testAFileWithoutAnyMetadataIsSentAsBlobOfOctetStream(): void
     {
         $factory = new Psr17Factory();
-        $upload = $factory->createUploadedFile($factory->createStream('content'), 7, \UPLOAD_ERR_OK, $clientFilename, 'text/plain');
+        $message = (new Psr7MessageMultiPartFormDataBuilder($factory))->build(
+            $factory->createRequest('POST', 'https://example.com/'),
+            ['upload' => $factory->createUploadedFile($factory->createStream('content'))]
+        );
+        $body = (string) $message->getBody();
+
+        static::assertStringContainsString('Content-Disposition: form-data; name="upload"; filename*="utf-8\'\'blob"', $body);
+        static::assertStringContainsString('Content-Type: application/octet-stream', $body);
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public function provideMissingMetadata(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty' => [''];
+    }
+
+    private function buildBody(?string $clientFilename, ?string $clientMediaType = 'text/plain'): string
+    {
+        $factory = new Psr17Factory();
+        $upload = $factory->createUploadedFile($factory->createStream('content'), 7, \UPLOAD_ERR_OK, $clientFilename, $clientMediaType);
         $message = (new Psr7MessageMultiPartFormDataBuilder($factory))->build(
             $factory->createRequest('POST', 'https://example.com/'),
             ['upload' => $upload]
