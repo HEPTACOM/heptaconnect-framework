@@ -191,6 +191,9 @@ abstract class IdentityMappingTestContract extends TestCase
     }
 
     /**
+     * Validates reflecting an entity identified in portal node A to portal node B sets its primary key to the identity in portal node B.
+     * The original primary key is kept in an attached mapping.
+     *
      * @param class-string<DatasetEntityContract> $entityClass
      * @dataProvider provideEntityClasses
      */

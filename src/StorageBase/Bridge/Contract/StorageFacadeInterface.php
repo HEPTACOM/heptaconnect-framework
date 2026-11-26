@@ -101,6 +101,8 @@ interface StorageFacadeInterface
     public function getIdentityErrorCreateAction(): IdentityErrorCreateActionInterface;
 
     /**
+     * Provides storage action to map entities to their identities.
+     *
      * @throws StorageFacadeServiceExceptionInterface
      */
     public function getIdentityMapAction(): IdentityMapActionInterface;
@@ -238,12 +240,24 @@ interface StorageFacadeInterface
      */
     public function getPortalNodeOverviewAction(): PortalNodeOverviewActionInterface;
 
+    /**
+     * Provides storage action to get the aliases of portal nodes.
+     */
     public function getPortalNodeAliasGetAction(): PortalNodeAliasGetActionInterface;
 
+    /**
+     * Provides storage action to find portal nodes by their aliases.
+     */
     public function getPortalNodeAliasFindAction(): PortalNodeAliasFindActionInterface;
 
+    /**
+     * Provides storage action to set and remove portal node aliases.
+     */
     public function getPortalNodeAliasSetAction(): PortalNodeAliasSetActionInterface;
 
+    /**
+     * Provides storage action to paginate over all portal node aliases.
+     */
     public function getPortalNodeAliasOverviewAction(): PortalNodeAliasOverviewActionInterface;
 
     /**

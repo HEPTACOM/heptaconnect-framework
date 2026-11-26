@@ -7,6 +7,9 @@ namespace Heptacom\HeptaConnect\Portal\Base\File;
 use Heptacom\HeptaConnect\Dataset\Base\File\FileReferenceContract;
 use Psr\Http\Message\RequestInterface;
 
+/**
+ * Creates file references in the context of the current portal node.
+ */
 abstract class FileReferenceFactoryContract
 {
     /**
