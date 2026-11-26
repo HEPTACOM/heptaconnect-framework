@@ -143,7 +143,7 @@ final class RewritePathStreamWrapperTest extends TestCase
     {
         $wrapper = new RewritePathStreamWrapper();
 
-        static::assertNull($wrapper->stream_cast(\STREAM_CAST_AS_STREAM));
+        static::assertFalse($wrapper->stream_cast(\STREAM_CAST_AS_STREAM));
         static::assertFalse($wrapper->stream_eof());
         static::assertFalse($wrapper->stream_flush());
         static::assertFalse($wrapper->stream_lock(\LOCK_SH));
