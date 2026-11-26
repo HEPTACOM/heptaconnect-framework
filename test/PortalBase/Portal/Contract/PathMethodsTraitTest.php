@@ -103,7 +103,7 @@ final class PathMethodsTraitTest extends TestCase
         static::assertSame([
             'Vendor\\Package\\' => $this->packageDirectory . \DIRECTORY_SEPARATOR . 'src/',
             'Vendor\\Package\\Library\\' => $this->packageDirectory . \DIRECTORY_SEPARATOR . 'lib/',
-        ], $this->createPackage()->getPsr4());
+        ], $this->getPsr4WithoutErrors($this->createPackage()));
     }
 
     /**
@@ -140,7 +140,7 @@ final class PathMethodsTraitTest extends TestCase
     {
         \file_put_contents($this->packageDirectory . \DIRECTORY_SEPARATOR . 'composer.json', $composerJson);
 
-        static::assertSame($this->getFallbackPsr4(), $this->createPackage()->getPsr4());
+        static::assertSame($this->getFallbackPsr4(), $this->getPsr4WithoutErrors($this->createPackage()));
     }
 
     /**
@@ -194,6 +194,30 @@ final class PathMethodsTraitTest extends TestCase
             'autoload' => ['psr-4' => 'src/'],
             'extra' => ['heptaconnect' => $listed],
         ])];
+    }
+
+    /**
+     * Notices are not reported by default in PHP 7.4, but an error handler still receives them.
+     */
+    private function getPsr4WithoutErrors(LocatablePackage $package): array
+    {
+        $errors = [];
+
+        \set_error_handler(static function (int $level, string $message) use (&$errors): bool {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            $psr4 = $package->getPsr4();
+        } finally {
+            \restore_error_handler();
+        }
+
+        static::assertSame([], $errors);
+
+        return $psr4;
     }
 
     private function createPackage(): LocatablePackage
