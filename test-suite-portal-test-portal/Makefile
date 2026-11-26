@@ -20,7 +20,8 @@ clean: ## Cleans up all ignored files and directories
 
 .PHONY: coverage
 coverage: vendor ## Runs phpunit coverage
-	$(PHPUNIT) --config=test/phpunit.xml --log-junit=../.build/.phpunit-coverage-test-suite-portal-test/phpunit.junit.xml --coverage-text
+	# older php-code-coverage only reads the mode from the ini, not from XDEBUG_MODE
+	$(PHP) -dxdebug.mode=coverage vendor/bin/phpunit $(PHPUNIT_EXTRA_ARGS) --config=test/phpunit.xml --log-junit=../.build/.phpunit-coverage-test-suite-portal-test/phpunit.junit.xml --coverage-text
 
 .PHONY: test
 test: vendor ## Runs phpunit tests

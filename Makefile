@@ -49,7 +49,8 @@ coverage: vendor .build test-setup-fixture run-phpunit-coverage test-clean-fixtu
 
 .PHONY: run-phpunit-coverage
 run-phpunit-coverage:
-	$(PHPUNIT) --coverage-text
+	# older php-code-coverage only reads the mode from the ini, not from XDEBUG_MODE
+	$(PHP) -dxdebug.mode=coverage vendor/bin/phpunit $(PHPUNIT_EXTRA_ARGS) --coverage-text
 	make -C test-suite-portal-test-portal coverage
 
 .PHONY: cs
