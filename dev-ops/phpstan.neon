@@ -6,6 +6,8 @@ rules:
 parameters:
 	checkMissingIterableValueType: false
 	inferPrivatePropertyTypeFromConstructor: true
+	# runtime checks of values that only PHPDoc types promise stay, as portals and integrations may pass anything;
+	# in exchange, a check that a PHPDoc type makes dead is not reported
 	treatPhpDocTypesAsCertain: false
 	paths:
 		- ../dev-ops/bin/phpstan/src/
@@ -20,9 +22,11 @@ parameters:
 		- ../vendor/
 	ignoreErrors:
 		-
+			# __set_state creates the called class without arguments, which fails for collections that require their type
 			message: '#Unsafe usage of new static\(\)#'
 			path: ../src/DatasetBase/Support/SetStateTrait.php
 		-
+			# the collection accesses the methods and properties of its items by the names its callers give
 			message: '#^Variable (method call|property access) on object\.$#'
 			path: ../src/DatasetBase/Support/AbstractCollection.php
 		-
@@ -53,3 +57,8 @@ parameters:
 			# the flow component stays extendable, until it becomes final in 0.10
 			message: '#^Class ''Heptacom\\HeptaConnect\\Portal\\Base\\Builder\\FlowComponent'' implements an interface must be final or abstract$#'
 			path: ../src/PortalBase/Builder/FlowComponent.php
+		-
+			# the emission actor dispatches its jobs itself, until the message bus is extracted from the core
+			message: '#^Access to deprecated property \$jobDispatcher of class Heptacom\\HeptaConnect\\Core\\Emission\\EmissionActor:#'
+			path: ../src/Core/Emission/EmissionActor.php
+			count: 2
