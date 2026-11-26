@@ -5,22 +5,29 @@ declare(strict_types=1);
 namespace Heptacom\HeptaConnect\Core\Test\Reception;
 
 use Heptacom\HeptaConnect\Core\Component\LogMessage;
+use Heptacom\HeptaConnect\Core\Event\PostReceptionEvent;
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceiverStackBuilderFactoryInterface;
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceiverStackBuilderInterface;
+use Heptacom\HeptaConnect\Core\Reception\PostProcessing\SaveMappingsData;
 use Heptacom\HeptaConnect\Core\Reception\ReceptionActor;
+use Heptacom\HeptaConnect\Core\Reception\Support\PrimaryKeyChangesAttachable;
 use Heptacom\HeptaConnect\Core\Test\Fixture\FooBarEntity;
 use Heptacom\HeptaConnect\Core\Test\Fixture\ThrowReceiver;
 use Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiveContextInterface;
+use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverStackInterface;
 use Heptacom\HeptaConnect\Portal\Base\Reception\ReceiverStack;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Support\PostProcessorDataBag;
+use Heptacom\HeptaConnect\Portal\Base\StorageKey\Contract\PortalNodeKeyInterface;
 use Heptacom\HeptaConnect\Portal\Base\Support\Contract\DeepObjectIteratorContract;
 use PHPUnit\Framework\TestCase;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Heptacom\HeptaConnect\Core\Component\LogMessage
  * @covers \Heptacom\HeptaConnect\Core\Event\PostReceptionEvent
+ * @covers \Heptacom\HeptaConnect\Core\Reception\PostProcessing\SaveMappingsData
  * @covers \Heptacom\HeptaConnect\Core\Reception\ReceptionActor
  * @covers \Heptacom\HeptaConnect\Core\Reception\Support\PrimaryKeyChangesAttachable
  * @covers \Heptacom\HeptaConnect\Dataset\Base\AttachmentCollection
@@ -69,6 +76,99 @@ final class ReceptionActorTest extends TestCase
             $stack,
             $context
         );
+    }
+
+    public function testReceivedEntitiesAreHandedToThePostProcessing(): void
+    {
+        $entityA = new FooBarEntity();
+        $entityA->setPrimaryKey('a');
+        $entityB = new FooBarEntity();
+        $entityB->setPrimaryKey('b');
+        $entities = new TypedDatasetEntityCollection(FooBarEntity::class, [$entityA, $entityB]);
+        $bag = new PostProcessorDataBag();
+        $context = $this->createMock(ReceiveContextInterface::class);
+        $context->method('getPostProcessingBag')->willReturn($bag);
+
+        $deepObjectIterator = $this->createMock(DeepObjectIteratorContract::class);
+        $deepObjectIterator->expects(static::once())
+            ->method('iterate')
+            ->with(static::identicalTo($entities))
+            ->willReturn([new \stdClass(), $entityA, $entityB]);
+
+        $stack = $this->createMock(ReceiverStackInterface::class);
+        $stack->expects(static::once())
+            ->method('next')
+            ->with(static::identicalTo($entities), static::identicalTo($context))
+            ->willReturn([$entityA, $entityB]);
+
+        $dispatchedEntities = [];
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects(static::once())
+            ->method('dispatch')
+            ->willReturnCallback(static function (PostReceptionEvent $event) use ($context, $bag, &$dispatchedEntities): object {
+                static::assertSame($context, $event->getContext());
+
+                foreach ($bag->of(SaveMappingsData::class) as $data) {
+                    $dispatchedEntities[] = $data->getEntity();
+
+                    if ($data->getEntity()->getPrimaryKey() === 'a') {
+                        $bag->remove($data);
+                    }
+                }
+
+                return $event;
+            });
+        $context->method('getEventDispatcher')->willReturn($eventDispatcher);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::never())->method('critical');
+        $logger->expects(static::once())
+            ->method('emergency')
+            ->with(LogMessage::RECEIVE_NO_SAVE_MAPPINGS_NOT_PROCESSED(), ['entity' => $entityB]);
+
+        (new ReceptionActor($logger, $deepObjectIterator))->performReception($entities, $stack, $context);
+
+        static::assertSame([$entityA, $entityB], $dispatchedEntities);
+
+        foreach ([$entityA, $entityB] as $entity) {
+            $changes = $entity->getAttachment(PrimaryKeyChangesAttachable::class);
+
+            static::assertInstanceOf(PrimaryKeyChangesAttachable::class, $changes);
+            static::assertSame([$entity->getPrimaryKey()], $changes->getForeignKeys());
+        }
+    }
+
+    public function testFailingReceptionIsLoggedAndPostProcessed(): void
+    {
+        $entities = new TypedDatasetEntityCollection(FooBarEntity::class, [new FooBarEntity()]);
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $exception = new \RuntimeException('Receiver failed');
+
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects(static::once())
+            ->method('dispatch')
+            ->with(static::isInstanceOf(PostReceptionEvent::class))
+            ->willReturnArgument(0);
+
+        $context = $this->createMock(ReceiveContextInterface::class);
+        $context->method('getPostProcessingBag')->willReturn(new PostProcessorDataBag());
+        $context->method('getEventDispatcher')->willReturn($eventDispatcher);
+        $context->method('getPortalNodeKey')->willReturn($portalNodeKey);
+
+        $stack = $this->createMock(ReceiverStackInterface::class);
+        $stack->method('next')->willThrowException($exception);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::once())
+            ->method('critical')
+            ->with(LogMessage::RECEIVE_NO_THROW(), [
+                'type' => FooBarEntity::class,
+                'portalNodeKey' => $portalNodeKey,
+                'stack' => $stack,
+                'exception' => $exception,
+            ]);
+
+        (new ReceptionActor($logger, new DeepObjectIteratorContract()))->performReception($entities, $stack, $context);
     }
 
     /**
