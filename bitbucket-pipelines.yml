@@ -151,6 +151,10 @@ definitions:
                 script:
                     - bash setup-vendor.sh
                     - COMPOSER_EXTRA_ARGS=-vvv make -e cs-phpstan
+        -   step: &test-code-style-phpstan-80
+                <<: *test-code-style-phpstan
+                <<: *php80-image
+                name: PHPStan (8.0, Static code analysis)
         -   step: &test-code-style-phpmd
                 <<: *default-step
                 name: PHP Mess Detector (Static code analysis)
@@ -216,9 +220,13 @@ pipelines:
                     -   step: *test-code-style-json
                     -   step: *test-code-style-php
             -   step: *composer-high-install-80
-            -   step: *test-unit-80
+            -   parallel:
+                    -   step: *test-unit-80
+                    -   step: *test-code-style-phpstan-80
             -   step: *composer-low-install-80
-            -   step: *test-unit-80
+            -   parallel:
+                    -   step: *test-unit-80
+                    -   step: *test-code-style-phpstan-80
             -   step: *composer-high-install
             -   parallel:
                     -   step: *test-code-style-phpmd
@@ -272,9 +280,13 @@ pipelines:
                 -   step: *test-code-style-json
                 -   step: *test-code-style-php
         -   step: *composer-high-install-80
-        -   step: *test-unit-80
+        -   parallel:
+                -   step: *test-unit-80
+                -   step: *test-code-style-phpstan-80
         -   step: *composer-low-install-80
-        -   step: *test-unit-80
+        -   parallel:
+                -   step: *test-unit-80
+                -   step: *test-code-style-phpstan-80
         -   step: *composer-high-install
         -   parallel:
                 -   step: *test-code-style-phpmd
