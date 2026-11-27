@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptacom\HeptaConnect\Core\Test\Job\Handler;
 
 use Heptacom\HeptaConnect\Core\Emission\Contract\EmitServiceInterface;
+use Heptacom\HeptaConnect\Core\Emission\Exception\NoEmitterForPortalNodesException;
 use Heptacom\HeptaConnect\Core\Job\Handler\EmissionHandler;
 use Heptacom\HeptaConnect\Core\Job\JobData;
 use Heptacom\HeptaConnect\Core\Job\JobDataCollection;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
+ * @covers \Heptacom\HeptaConnect\Core\Emission\Exception\NoEmitterForPortalNodesException
  * @covers \Heptacom\HeptaConnect\Core\Job\Handler\EmissionHandler
  * @covers \Heptacom\HeptaConnect\Core\Job\JobData
  * @covers \Heptacom\HeptaConnect\Core\Job\JobDataCollection
@@ -97,20 +99,69 @@ final class EmissionHandlerTest extends TestCase
         ], $this->calls);
     }
 
+    public function testOnlyTheJobsOfPortalNodesWithoutEmitterFail(): void
+    {
+        $jobsA = $this->createJobs(FooBarEntity::class, 2);
+        $jobsB = $this->createJobs(FooBarEntity::class, 2);
+        $jobs = [$jobsA[0], $jobsB[0], $jobsA[1], $jobsB[1]];
+        $message = '1 portal nodes have no emitter for the entity type ' . FooBarEntity::class;
+
+        $this->createHandler([], [$jobsA[0]->getMappingComponent()->getPortalNodeKey()])
+            ->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['error', $message, [
+                'code' => 1686752874,
+                'jobKeys' => $this->getJobKeys($jobsA),
+            ]],
+        ], $this->logs);
+        static::assertSame([
+            ['start', $this->getJobKeys($jobs), null],
+            ['emit', FooBarEntity::class, $this->getMappings($jobs)],
+            ['fail', $this->getJobKeys($jobsA), $message . \PHP_EOL . 'Code: 1795775344'],
+            ['finish', $this->getJobKeys($jobsB), null],
+        ], $this->calls);
+    }
+
+    public function testNothingFinishesWhenNoPortalNodeHasAnEmitterAndTheNextChunkIsEmitted(): void
+    {
+        $jobs = $this->createJobs(FooBarEntity::class, 12);
+        $firstChunk = \array_slice($jobs, 0, 10);
+        $secondChunk = \array_slice($jobs, 10);
+        $message = '1 portal nodes have no emitter for the entity type ' . FooBarEntity::class . \PHP_EOL . 'Code: 1795775344';
+
+        $this->createHandler([], [$jobs[0]->getMappingComponent()->getPortalNodeKey()])
+            ->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['start', $this->getJobKeys($firstChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($firstChunk)],
+            ['fail', $this->getJobKeys($firstChunk), $message],
+            ['start', $this->getJobKeys($secondChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($secondChunk)],
+            ['fail', $this->getJobKeys($secondChunk), $message],
+        ], $this->calls);
+    }
+
     /**
-     * @param string[] $failingExternalIds
+     * @param string[]                 $failingExternalIds
+     * @param PortalNodeKeyInterface[] $portalNodesWithoutEmitter
      */
-    private function createHandler(array $failingExternalIds): EmissionHandler
+    private function createHandler(array $failingExternalIds, array $portalNodesWithoutEmitter = []): EmissionHandler
     {
         $emitService = $this->createMock(EmitServiceInterface::class);
         $emitService->method('emit')->willReturnCallback(
-            function (TypedMappingComponentCollection $mappings) use ($failingExternalIds): void {
+            function (TypedMappingComponentCollection $mappings) use ($failingExternalIds, $portalNodesWithoutEmitter): void {
                 $this->calls[] = ['emit', $mappings->getType(), $mappings->asArray()];
 
                 foreach ($mappings as $mapping) {
                     if (\in_array($mapping->getExternalId(), $failingExternalIds, true)) {
                         throw new \RuntimeException('Emitter failed', 1234);
                     }
+                }
+
+                if ($portalNodesWithoutEmitter !== []) {
+                    throw new NoEmitterForPortalNodesException($mappings->getType(), $portalNodesWithoutEmitter, 1795775344);
                 }
             }
         );
@@ -153,6 +204,9 @@ final class EmissionHandlerTest extends TestCase
     private function createJobs(string $entityType, int $count): array
     {
         $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $portalNodeKey->method('equals')->willReturnCallback(
+            static fn (PortalNodeKeyInterface $other): bool => $other === $portalNodeKey
+        );
         $result = [];
 
         for ($index = 0; $index < $count; ++$index) {

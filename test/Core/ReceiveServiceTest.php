@@ -10,6 +10,7 @@ use Heptacom\HeptaConnect\Core\Reception\Contract\ReceiverStackBuilderFactoryInt
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceiverStackBuilderInterface;
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceptionActorInterface;
 use Heptacom\HeptaConnect\Core\Reception\ReceiveService;
+use Heptacom\HeptaConnect\Core\Reception\Support\FailedReceptionAttachable;
 use Heptacom\HeptaConnect\Core\Test\Fixture\FooBarEntity;
 use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
 use Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection;
@@ -23,6 +24,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Heptacom\HeptaConnect\Core\Reception\ReceiveService
+ * @covers \Heptacom\HeptaConnect\Core\Reception\Support\FailedReceptionAttachable
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\AttachmentCollection
  * @covers \Heptacom\HeptaConnect\Core\Component\LogMessage
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract
  * @covers \Heptacom\HeptaConnect\Dataset\Base\DatasetEntityCollection
@@ -133,7 +136,17 @@ final class ReceiveServiceTest extends TestCase
             $stackBuilderFactory,
             $receptionActor,
         );
-        $receiveService->receive(new TypedDatasetEntityCollection(FooBarEntity::class, [new FooBarEntity()]), $portalNodeKey);
+        $first = new FooBarEntity();
+        $second = new FooBarEntity();
+        $receiveService->receive(new TypedDatasetEntityCollection(FooBarEntity::class, [$first, $second]), $portalNodeKey);
+
+        foreach ([$first, $second] as $entity) {
+            $failure = $entity->getAttachment(FailedReceptionAttachable::class);
+
+            static::assertInstanceOf(FailedReceptionAttachable::class, $failure);
+            static::assertSame('The portal node has no receiver for the entity type ' . FooBarEntity::class, $failure->getMessage());
+            static::assertSame(1795775345, $failure->getCode());
+        }
     }
 
     public function testStacksAndContextsAreCachedPerPortalNodeAndTypeAndHandedOutAsClones(): void

@@ -9,6 +9,7 @@ use Heptacom\HeptaConnect\Core\Exploration\Contract\ExplorationActorInterface;
 use Heptacom\HeptaConnect\Core\Exploration\Contract\ExploreContextFactoryInterface;
 use Heptacom\HeptaConnect\Core\Exploration\Contract\ExplorerStackBuilderFactoryInterface;
 use Heptacom\HeptaConnect\Core\Exploration\Contract\ExplorerStackBuilderInterface;
+use Heptacom\HeptaConnect\Core\Exploration\Exception\NoExplorerForEntityTypesException;
 use Heptacom\HeptaConnect\Core\Exploration\ExploreService;
 use Heptacom\HeptaConnect\Core\Job\Contract\JobDispatcherContract;
 use Heptacom\HeptaConnect\Core\Job\JobCollection;
@@ -16,6 +17,7 @@ use Heptacom\HeptaConnect\Core\Job\Type\Exploration;
 use Heptacom\HeptaConnect\Core\Portal\FlowComponentRegistry;
 use Heptacom\HeptaConnect\Core\Portal\PortalStackServiceContainerFactory;
 use Heptacom\HeptaConnect\Core\Test\Fixture\FooBarEntity;
+use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
 use Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExploreContextInterface;
 use Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExplorerContract;
 use Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExplorerStackInterface;
@@ -29,10 +31,12 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Heptacom\HeptaConnect\Core\Component\LogMessage
+ * @covers \Heptacom\HeptaConnect\Core\Exploration\Exception\NoExplorerForEntityTypesException
  * @covers \Heptacom\HeptaConnect\Core\Exploration\ExploreService
  * @covers \Heptacom\HeptaConnect\Core\Job\Contract\JobContract
  * @covers \Heptacom\HeptaConnect\Core\Job\JobCollection
  * @covers \Heptacom\HeptaConnect\Core\Job\Type\AbstractJobType
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractObjectCollection
  * @covers \Heptacom\HeptaConnect\Portal\Base\Exploration\ExplorerCollection
@@ -128,9 +132,59 @@ final class ExploreServiceTest extends TestCase
             $logger,
             $this->createMock(JobDispatcherContract::class)
         );
-        $service->explore($this->portalNodeKey, $requestedTypes);
+        $exception = null;
+
+        try {
+            $service->explore($this->portalNodeKey, $requestedTypes);
+        } catch (NoExplorerForEntityTypesException $caught) {
+            $exception = $caught;
+        }
 
         static::assertSame(\array_values(\array_diff($expectedTypes, [SecondEntity::class])), $explored);
+
+        if (\in_array(SecondEntity::class, $expectedTypes, true)) {
+            static::assertInstanceOf(NoExplorerForEntityTypesException::class, $exception);
+            static::assertSame([SecondEntity::class], $exception->getEntityTypes());
+            static::assertSame($this->portalNodeKey, $exception->getPortalNodeKey());
+            static::assertSame(1795775343, $exception->getCode());
+        } else {
+            static::assertNull($exception);
+        }
+    }
+
+    public function testRequestedTypesWithoutExplorerAreReportedAfterTheOthersAreExplored(): void
+    {
+        $unknownType = \get_class(new class() extends DatasetEntityContract {
+        });
+        $stack = $this->createMock(ExplorerStackInterface::class);
+        $stackBuilderFactory = $this->createMock(ExplorerStackBuilderFactoryInterface::class);
+        $stackBuilderFactory->method('createExplorerStackBuilder')->willReturn($this->createStackBuilder($stack));
+
+        $explored = [];
+        $explorationActor = $this->createMock(ExplorationActorInterface::class);
+        $explorationActor->method('performExploration')->willReturnCallback(
+            static function (string $type) use (&$explored): void {
+                $explored[] = $type;
+            }
+        );
+
+        $service = $this->createService(
+            $this->createMock(ExploreContextFactoryInterface::class),
+            $explorationActor,
+            $stackBuilderFactory,
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(JobDispatcherContract::class)
+        );
+
+        try {
+            $service->explore($this->portalNodeKey, [FirstEntity::class, $unknownType, $unknownType]);
+            static::fail('The type without explorer is expected to be reported');
+        } catch (NoExplorerForEntityTypesException $exception) {
+            static::assertSame([$unknownType], $exception->getEntityTypes());
+            static::assertSame('The portal node has no explorer for the entity types ' . $unknownType, $exception->getMessage());
+        }
+
+        static::assertSame([FirstEntity::class], $explored);
     }
 
     public static function provideRequestedTypes(): iterable

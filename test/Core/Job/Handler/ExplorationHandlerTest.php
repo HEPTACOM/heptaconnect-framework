@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptacom\HeptaConnect\Core\Test\Job\Handler;
 
 use Heptacom\HeptaConnect\Core\Exploration\Contract\ExploreServiceInterface;
+use Heptacom\HeptaConnect\Core\Exploration\Exception\NoExplorerForEntityTypesException;
 use Heptacom\HeptaConnect\Core\Job\Handler\ExplorationHandler;
 use Heptacom\HeptaConnect\Core\Job\JobData;
 use Heptacom\HeptaConnect\Core\Job\JobDataCollection;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
+ * @covers \Heptacom\HeptaConnect\Core\Exploration\Exception\NoExplorerForEntityTypesException
  * @covers \Heptacom\HeptaConnect\Core\Job\Handler\ExplorationHandler
  * @covers \Heptacom\HeptaConnect\Core\Job\JobData
  * @covers \Heptacom\HeptaConnect\Core\Job\JobDataCollection
@@ -151,15 +153,64 @@ final class ExplorationHandlerTest extends TestCase
         ], $this->calls);
     }
 
-    private function createHandler(?PortalNodeKeyInterface $failingPortalNode): ExplorationHandler
+    public function testOnlyTheJobsOfTypesWithoutExplorerFail(): void
+    {
+        $jobA = $this->createJob($this->portalNode, FooBarEntity::class);
+        $jobB = $this->createJob($this->portalNode, FirstEntity::class);
+        $jobC = $this->createJob($this->portalNode, FooBarEntity::class);
+        $message = 'The portal node has no explorer for the entity types ' . FooBarEntity::class;
+
+        $this->createHandler(null, [FooBarEntity::class])->triggerExplorations(new JobDataCollection([$jobA, $jobB, $jobC]));
+
+        static::assertSame([
+            ['error', $message, [
+                'code' => 1686752879,
+                'jobKeys' => [$jobA->getJobKey(), $jobC->getJobKey()],
+            ]],
+        ], $this->logs);
+        static::assertSame([
+            ['start', [$jobA->getJobKey(), $jobB->getJobKey(), $jobC->getJobKey()], null],
+            ['explore', $this->portalNode, [FooBarEntity::class, FirstEntity::class, FooBarEntity::class]],
+            ['fail', [$jobA->getJobKey(), $jobC->getJobKey()], $message . \PHP_EOL . 'Code: 1795775343'],
+            ['finish', [$jobB->getJobKey()], null],
+        ], $this->calls);
+    }
+
+    public function testNothingFinishesWhenNoTypeHasAnExplorerAndTheNextPortalNodeIsExplored(): void
+    {
+        $job = $this->createJob($this->portalNode, FooBarEntity::class);
+        $otherJob = $this->createJob($this->otherPortalNode, FirstEntity::class);
+
+        $this->createHandler(null, [FooBarEntity::class])->triggerExplorations(new JobDataCollection([$job, $otherJob]));
+
+        static::assertSame([
+            ['start', [$job->getJobKey()], null],
+            ['explore', $this->portalNode, [FooBarEntity::class]],
+            ['fail', [$job->getJobKey()], 'The portal node has no explorer for the entity types ' . FooBarEntity::class . \PHP_EOL . 'Code: 1795775343'],
+            ['start', [$otherJob->getJobKey()], null],
+            ['explore', $this->otherPortalNode, [FirstEntity::class]],
+            ['finish', [$otherJob->getJobKey()], null],
+        ], $this->calls);
+    }
+
+    /**
+     * @param string[] $typesWithoutExplorer
+     */
+    private function createHandler(?PortalNodeKeyInterface $failingPortalNode, array $typesWithoutExplorer = []): ExplorationHandler
     {
         $exploreService = $this->createMock(ExploreServiceInterface::class);
         $exploreService->method('explore')->willReturnCallback(
-            function (PortalNodeKeyInterface $portalNodeKey, ?array $dataTypes) use ($failingPortalNode): void {
+            function (PortalNodeKeyInterface $portalNodeKey, ?array $dataTypes) use ($failingPortalNode, $typesWithoutExplorer): void {
                 $this->calls[] = ['explore', $portalNodeKey, $dataTypes];
 
                 if ($portalNodeKey === $failingPortalNode) {
                     throw new \RuntimeException('Explorer failed', 1234);
+                }
+
+                $unexploredTypes = \array_values(\array_intersect($typesWithoutExplorer, $dataTypes ?? []));
+
+                if ($unexploredTypes !== []) {
+                    throw new NoExplorerForEntityTypesException($portalNodeKey, $unexploredTypes, 1795775343);
                 }
             }
         );
