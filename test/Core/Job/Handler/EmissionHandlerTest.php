@@ -57,6 +57,17 @@ final class EmissionHandlerTest extends TestCase
      */
     private bool $startedBefore = false;
 
+    /**
+     * Job keys whose start fails in the storage.
+     *
+     * @var JobKeyInterface[]
+     */
+    private array $throwingStartJobKeys = [];
+
+    private bool $throwingLogger = false;
+
+    private bool $throwingFail = false;
+
     public function testJobsAreEmittedInChunksPerEntityTypeAndFinished(): void
     {
         $fooBarJobs = $this->createJobs(FooBarEntity::class, 11);
@@ -97,6 +108,49 @@ final class EmissionHandlerTest extends TestCase
             ['emit', FooBarEntity::class, $this->getMappings($jobs)],
             ['finish', $this->getJobKeys($jobs), null],
         ], $this->calls);
+    }
+
+    public function testAFailingStartStopsOnlyItsChunk(): void
+    {
+        $jobs = $this->createJobs(FooBarEntity::class, 12);
+        $firstChunk = \array_slice($jobs, 0, 10);
+        $secondChunk = \array_slice($jobs, 10);
+        $this->throwingStartJobKeys = [$jobs[0]->getJobKey()];
+
+        $this->createHandler([])->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertCount(1, $this->logs);
+        static::assertSame('Handling of the jobs stopped, so they may stay started: Start failed', $this->logs[0][1]);
+        static::assertSame(1795776020, $this->logs[0][2]['code']);
+        static::assertSame($this->getJobKeys($firstChunk), $this->logs[0][2]['jobKeys']);
+        static::assertSame(4321, $this->logs[0][2]['exception']->getCode());
+        static::assertSame([
+            ['start', $this->getJobKeys($firstChunk), null],
+            ['start', $this->getJobKeys($secondChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($secondChunk)],
+            ['finish', $this->getJobKeys($secondChunk), null],
+        ], $this->calls);
+    }
+
+    public function testAFailingLoggerLeavesTheChunkFailedAndTheNextChunkIsEmitted(): void
+    {
+        $jobs = $this->createJobs(FooBarEntity::class, 12);
+        $firstChunk = \array_slice($jobs, 0, 10);
+        $secondChunk = \array_slice($jobs, 10);
+        $this->throwingLogger = true;
+
+        $this->createHandler([$firstChunk[0]->getMappingComponent()->getExternalId()])
+            ->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['start', $this->getJobKeys($firstChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($firstChunk)],
+            ['fail', $this->getJobKeys($firstChunk), 'Emitter failed' . \PHP_EOL . 'Code: 1234'],
+            ['start', $this->getJobKeys($secondChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($secondChunk)],
+            ['finish', $this->getJobKeys($secondChunk), null],
+        ], $this->calls);
+        static::assertSame(['error', 'error'], \array_column($this->logs, 0));
     }
 
     public function testFailedEmissionFailsTheChunkAndContinuesWithTheNextChunk(): void
@@ -195,6 +249,12 @@ final class EmissionHandlerTest extends TestCase
         $jobStartAction->method('start')->willReturnCallback(function (JobStartPayload $payload): JobStartResult {
             $this->calls[] = ['start', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
+            foreach ($payload->getJobKeys() as $jobKey) {
+                if (\in_array($jobKey, $this->throwingStartJobKeys, true)) {
+                    throw new \RuntimeException('Start failed', 4321);
+                }
+            }
+
             return $this->startedBefore
                 ? new JobStartResult(new JobKeyCollection(), $payload->getJobKeys())
                 : new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
@@ -211,6 +271,10 @@ final class EmissionHandlerTest extends TestCase
         $jobFailAction->method('fail')->willReturnCallback(function (JobFailPayload $payload): JobFailResult {
             $this->calls[] = ['fail', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
+            if ($this->throwingFail) {
+                throw new \RuntimeException('Fail failed', 5432);
+            }
+
             return new JobFailResult($payload->getJobKeys(), new JobKeyCollection());
         });
 
@@ -219,6 +283,10 @@ final class EmissionHandlerTest extends TestCase
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info'] as $level) {
             $logger->method($level)->willReturnCallback(function ($message, array $context = []) use ($level): void {
                 $this->logs[] = [$level, $message, $context];
+
+                if ($this->throwingLogger) {
+                    throw new \RuntimeException('Logger failed');
+                }
             });
         }
 

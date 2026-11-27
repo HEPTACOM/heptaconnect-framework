@@ -55,6 +55,17 @@ final class ExplorationHandlerTest extends TestCase
      */
     private bool $startedBefore = false;
 
+    /**
+     * Job keys whose start fails in the storage.
+     *
+     * @var JobKeyInterface[]
+     */
+    private array $throwingStartJobKeys = [];
+
+    private bool $throwingLogger = false;
+
+    private bool $throwingFail = false;
+
     private PortalNodeKeyInterface $portalNode;
 
     private PortalNodeKeyInterface $samePortalNode;
@@ -114,6 +125,47 @@ final class ExplorationHandlerTest extends TestCase
             ['explore', $this->portalNode, [FooBarEntity::class]],
             ['finish', [$job->getJobKey()], null],
         ], $this->calls);
+    }
+
+    public function testAFailingStartStopsOnlyItsPortalNode(): void
+    {
+        $jobA = $this->createJob($this->portalNode, FooBarEntity::class);
+        $jobB = $this->createJob($this->otherPortalNode, FirstEntity::class);
+        $this->throwingStartJobKeys = [$jobA->getJobKey()];
+
+        $this->createHandler(null)->triggerExplorations(new JobDataCollection([$jobA, $jobB]));
+
+        static::assertCount(1, $this->logs);
+        static::assertSame('error', $this->logs[0][0]);
+        static::assertSame('Handling of the jobs stopped, so they may stay started: Start failed', $this->logs[0][1]);
+        static::assertSame(1795776019, $this->logs[0][2]['code']);
+        static::assertSame([$jobA->getJobKey()], $this->logs[0][2]['jobKeys']);
+        static::assertSame(4321, $this->logs[0][2]['exception']->getCode());
+        static::assertSame([
+            ['start', [$jobA->getJobKey()], null],
+            ['start', [$jobB->getJobKey()], null],
+            ['explore', $this->otherPortalNode, [FirstEntity::class]],
+            ['finish', [$jobB->getJobKey()], null],
+        ], $this->calls);
+    }
+
+    public function testAFailingLoggerLeavesTheJobsFailedAndTheNextPortalNodeIsExplored(): void
+    {
+        $jobA = $this->createJob($this->portalNode, FooBarEntity::class);
+        $jobB = $this->createJob($this->otherPortalNode, FirstEntity::class);
+        $this->throwingLogger = true;
+
+        $this->createHandler($this->portalNode)->triggerExplorations(new JobDataCollection([$jobA, $jobB]));
+
+        static::assertSame([
+            ['start', [$jobA->getJobKey()], null],
+            ['explore', $this->portalNode, [FooBarEntity::class]],
+            ['fail', [$jobA->getJobKey()], 'Explorer failed' . \PHP_EOL . 'Code: 1234'],
+            ['start', [$jobB->getJobKey()], null],
+            ['explore', $this->otherPortalNode, [FirstEntity::class]],
+            ['finish', [$jobB->getJobKey()], null],
+        ], $this->calls);
+        static::assertSame(['error', 'error'], \array_column($this->logs, 0));
     }
 
     public function testFailedExplorationFailsTheJobs(): void
@@ -249,6 +301,12 @@ final class ExplorationHandlerTest extends TestCase
         $jobStartAction->method('start')->willReturnCallback(function (JobStartPayload $payload): JobStartResult {
             $this->calls[] = ['start', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
+            foreach ($payload->getJobKeys() as $jobKey) {
+                if (\in_array($jobKey, $this->throwingStartJobKeys, true)) {
+                    throw new \RuntimeException('Start failed', 4321);
+                }
+            }
+
             return $this->startedBefore
                 ? new JobStartResult(new JobKeyCollection(), $payload->getJobKeys())
                 : new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
@@ -265,6 +323,10 @@ final class ExplorationHandlerTest extends TestCase
         $jobFailAction->method('fail')->willReturnCallback(function (JobFailPayload $payload): JobFailResult {
             $this->calls[] = ['fail', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
+            if ($this->throwingFail) {
+                throw new \RuntimeException('Fail failed', 5432);
+            }
+
             return new JobFailResult($payload->getJobKeys(), new JobKeyCollection());
         });
 
@@ -273,6 +335,10 @@ final class ExplorationHandlerTest extends TestCase
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info'] as $level) {
             $logger->method($level)->willReturnCallback(function ($message, array $context = []) use ($level): void {
                 $this->logs[] = [$level, $message, $context];
+
+                if ($this->throwingLogger) {
+                    throw new \RuntimeException('Logger failed');
+                }
             });
         }
 
