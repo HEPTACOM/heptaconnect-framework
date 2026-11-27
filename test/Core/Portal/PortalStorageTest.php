@@ -73,6 +73,8 @@ final class PortalStorageTest extends TestCase
 
     private array $errors = [];
 
+    private array $warnings = [];
+
     private PortalStorage $storage;
 
     protected function setUp(): void
@@ -80,6 +82,7 @@ final class PortalStorageTest extends TestCase
         parent::setUp();
 
         $this->errors = [];
+        $this->warnings = [];
         $this->portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
         $this->clearAction = $this->createMock(PortalNodeStorageClearActionInterface::class);
         $this->deleteAction = $this->createMock(PortalNodeStorageDeleteActionInterface::class);
@@ -90,6 +93,9 @@ final class PortalStorageTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->method('error')->willReturnCallback(function ($message, array $context = []): void {
             $this->errors[] = [(string) $message, $context];
+        });
+        $logger->method('warning')->willReturnCallback(function ($message, array $context = []): void {
+            $this->warnings[] = [(string) $message, $context];
         });
 
         $this->storage = new PortalStorage(
@@ -121,6 +127,7 @@ final class PortalStorageTest extends TestCase
         static::assertSame($this->portalNodeKey, $criteria->getPortalNodeKey());
         static::assertSame(['42'], $criteria->getStorageKeys()->asArray());
         static::assertSame([], $this->errors);
+        static::assertSame([], $this->warnings);
     }
 
     public function testGetReturnsTheDefaultForAMissingKey(): void
@@ -140,6 +147,50 @@ final class PortalStorageTest extends TestCase
         static::assertSame('default', $this->storage->get(42, 'default'));
         static::assertDeleteCriteria(['42'], $criteria);
         static::assertSame([], $this->errors);
+        static::assertSame([
+            ['Deleted an unreadable value in the portal storage', [
+                'code' => 1795775134,
+                'portalNodeKey' => $this->portalNodeKey,
+                'key' => '42',
+                'type' => self::TYPE,
+            ]],
+        ], $this->warnings);
+    }
+
+    /**
+     * @dataProvider provideUnreadableValues
+     */
+    public function testGetLogsTheDeletionOfAnUnreadableValue(string $type, string $value, array $errorCodes): void
+    {
+        $this->getAction->method('get')->willReturn([
+            new PortalNodeStorageGetResult($this->portalNodeKey, 'key', $type, $value),
+        ]);
+        $criteria = $this->expectDelete();
+
+        static::assertSame('default', $this->storage->get('key', 'default'));
+        static::assertDeleteCriteria(['key'], $criteria);
+        static::assertSame($errorCodes, \array_map(static fn (array $error): int => $error[1]['code'], $this->errors));
+        static::assertSame([
+            ['Deleted an unreadable value in the portal storage', [
+                'code' => 1795775134,
+                'portalNodeKey' => $this->portalNodeKey,
+                'key' => 'key',
+                'type' => $type,
+            ]],
+        ], $this->warnings);
+    }
+
+    public function testGetLogsAFailingDeleteOfAnUnreadableValueAndNoDeletion(): void
+    {
+        $this->getAction->method('get')->willReturn([$this->createGetResult('key', 'unsupported')]);
+        $exception = new \RuntimeException('delete failed');
+        $this->deleteAction->expects(static::once())->method('delete')->willThrowException($exception);
+
+        static::assertSame('default', $this->storage->get('key', 'default'));
+        static::assertCount(1, $this->errors);
+        static::assertSame(1631561839, $this->errors[0][1]['code']);
+        static::assertSame($exception, $this->errors[0][1]['exception']);
+        static::assertSame([], $this->warnings);
     }
 
     public function testGetLogsAFailingStorageAndReturnsTheDefault(): void
@@ -338,6 +389,7 @@ final class PortalStorageTest extends TestCase
             'portalNodeKey' => $this->portalNodeKey,
         ], $this->errors[0][1]);
         static::assertInstanceOf(\LogicException::class, $this->errors[0][1]['exception']);
+        static::assertSame([], $this->warnings);
     }
 
     public function testListLogsAFailingStorage(): void
@@ -377,6 +429,7 @@ final class PortalStorageTest extends TestCase
         static::assertSame($this->portalNodeKey, $criteria[0]->getPortalNodeKey());
         static::assertSame(['42'], $criteria[0]->getStorageKeys()->asArray());
         static::assertSame([], $this->errors);
+        static::assertSame([], $this->warnings);
     }
 
     public function testHasLogsAFailingStorage(): void
@@ -479,6 +532,44 @@ final class PortalStorageTest extends TestCase
         static::assertSame(['a', 'b', 'c', '5', 'missing'], $getCriteria->getStorageKeys()->asArray());
         static::assertDeleteCriteria(['b'], $deleteCriteria);
         static::assertSame([], $this->errors);
+        static::assertSame([
+            ['Deleted an unreadable value in the portal storage', [
+                'code' => 1795775134,
+                'portalNodeKey' => $this->portalNodeKey,
+                'key' => 'b',
+                'type' => self::TYPE,
+            ]],
+        ], $this->warnings);
+    }
+
+    public function testGetMultipleLogsTheDeletionOfEveryUnreadableValue(): void
+    {
+        $unreadableValues = self::provideUnreadableValues();
+        $unreadableKeys = \array_keys($unreadableValues);
+        $getResults = [$this->createGetResult('readable', 'stored')];
+
+        foreach ($unreadableValues as $key => [$type, $value]) {
+            $getResults[] = new PortalNodeStorageGetResult($this->portalNodeKey, $key, $type, $value);
+        }
+
+        $this->getAction->method('get')->willReturn($getResults);
+        $deleteCriteria = $this->expectDelete();
+
+        static::assertSame(
+            ['readable' => 'denormalized stored'] + \array_fill_keys($unreadableKeys, 'default'),
+            \iterable_to_array($this->storage->getMultiple(\array_merge(['readable'], $unreadableKeys), 'default'))
+        );
+        static::assertDeleteCriteria($unreadableKeys, $deleteCriteria);
+        static::assertSame([1631565257, 1651338621], \array_map(static fn (array $error): int => $error[1]['code'], $this->errors));
+        static::assertSame(\array_map(fn (string $key): array => [
+            'Deleted an unreadable value in the portal storage',
+            [
+                'code' => 1795775134,
+                'portalNodeKey' => $this->portalNodeKey,
+                'key' => $key,
+                'type' => $unreadableValues[$key][0],
+            ],
+        ], $unreadableKeys), $this->warnings);
     }
 
     public function testGetMultipleDeletesNothingWhenEveryValueIsReadable(): void
@@ -491,6 +582,7 @@ final class PortalStorageTest extends TestCase
             \iterable_to_array($this->storage->getMultiple(['a', 'missing'], 'default'))
         );
         static::assertSame([], $this->errors);
+        static::assertSame([], $this->warnings);
     }
 
     public function testGetMultipleLogsAFailingDeleteAndYieldsTheRemainingDefaults(): void
@@ -514,6 +606,7 @@ final class PortalStorageTest extends TestCase
                 'keys' => ['b'],
             ]],
         ], $this->errors);
+        static::assertSame([], $this->warnings);
     }
 
     public function testGetMultipleLogsADeleteThatThrowsAnErrorAndYieldsTheRemainingDefaults(): void
@@ -551,6 +644,7 @@ final class PortalStorageTest extends TestCase
         static::assertDeleteCriteria(['a'], $deleteCriteria);
         static::assertCount(1, $this->errors);
         static::assertSame(1631563058, $this->errors[0][1]['code']);
+        static::assertSame(['a'], \array_map(static fn (array $warning): string => $warning[1]['key'], $this->warnings));
     }
 
     public function testGetMultipleLogsAFailingStorageAndYieldsDefaults(): void
@@ -638,6 +732,19 @@ final class PortalStorageTest extends TestCase
         ], $this->errors);
     }
 
+    /**
+     * @return array<string, array{string, string, int[]}>
+     */
+    public static function provideUnreadableValues(): array
+    {
+        return [
+            'unsupported' => [self::TYPE, 'unsupported', []],
+            'denormalized to null' => [self::TYPE, 'null', []],
+            'without denormalizer' => ['unknown-type', 'stored', [1631565257]],
+            'failing denormalization' => [self::TYPE, 'broken', [1651338621]],
+        ];
+    }
+
     private static function assertDeleteCriteria(array $expectedKeys, \ArrayObject $captured): void
     {
         $criteria = $captured['criteria'] ?? null;
@@ -719,9 +826,13 @@ final class PortalStorageTest extends TestCase
         $denormalizer->method('getType')->willReturn(self::TYPE);
         $denormalizer->method('supportsDenormalization')
             ->willReturnCallback(static fn ($data): bool => $data !== 'unsupported');
-        $denormalizer->method('denormalize')->willReturnCallback(static function ($data): string {
+        $denormalizer->method('denormalize')->willReturnCallback(static function ($data): ?string {
             if ($data === 'broken') {
                 throw new \RuntimeException('denormalization failed');
+            }
+
+            if ($data === 'null') {
+                return null;
             }
 
             return 'denormalized ' . $data;
