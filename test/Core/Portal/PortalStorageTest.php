@@ -516,6 +516,24 @@ final class PortalStorageTest extends TestCase
         ], $this->errors);
     }
 
+    public function testGetMultipleLogsADeleteThatThrowsAnErrorAndYieldsTheRemainingDefaults(): void
+    {
+        $this->getAction->method('get')->willReturn([
+            $this->createGetResult('a', 'stored a'),
+            $this->createGetResult('b', 'unsupported'),
+        ]);
+        $error = new \TypeError('delete failed');
+        $this->deleteAction->expects(static::once())->method('delete')->willThrowException($error);
+
+        static::assertSame(
+            ['a' => 'denormalized stored a', 'b' => 'default', 'missing' => 'default'],
+            \iterable_to_array($this->storage->getMultiple(['a', 'b', 'missing'], 'default'))
+        );
+        static::assertCount(1, $this->errors);
+        static::assertSame(1795696405, $this->errors[0][1]['code']);
+        static::assertSame($error, $this->errors[0][1]['exception']);
+    }
+
     public function testGetMultipleDeletesTheUnreadableValuesReadBeforeAFailingStorage(): void
     {
         $exception = new \RuntimeException('get failed');
