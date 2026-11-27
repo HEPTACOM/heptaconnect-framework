@@ -86,6 +86,11 @@ final class ReceptionHandlerTest extends TestCase
     private array $logs = [];
 
     /**
+     * Whether the storage reports every job as already started.
+     */
+    private bool $startedBefore = false;
+
+    /**
      * Pairs of serialized name and storage key, as one name can belong to several equal keys.
      */
     private array $keys = [];
@@ -246,6 +251,33 @@ final class ReceptionHandlerTest extends TestCase
         yield 'other entity type' => ['other entity type', 1636503507];
         yield 'other external id' => ['other external id', 1636503508];
         yield 'unsupported storage key' => ['unsupported storage key', 0];
+    }
+
+    public function testJobsThatAreAlreadyStartedAreReceivedAgainAndLogged(): void
+    {
+        $this->startedBefore = true;
+        $route = $this->createRouteKey('route-1');
+        $this->routes = [$this->createRoute($route, $this->source, $this->target)];
+        $entity = $this->createEntity('a');
+        $job = $this->createJob($route, $entity, 'a');
+
+        $this->createHandler()->triggerReception(new JobDataCollection([$job]));
+
+        static::assertSame([[
+            'notice',
+            'Jobs that are already started are run again',
+            ['code' => 1795775835, 'jobKeys' => [$job->getJobKey()]],
+        ]], $this->logs);
+        static::assertSame([
+            ['routes', [$route]],
+            ['lock', $this->lockName('source', 'target', 'a')],
+            ['map', $this->source, [$entity]],
+            ['reflect', $this->target, [$entity]],
+            ['start', [$job->getJobKey()], null],
+            ['receive', $this->target, FooBarEntity::class, [$entity]],
+            ['finish', [$job->getJobKey()], null],
+            ['release', $this->lockName('source', 'target', 'a')],
+        ], $this->calls);
     }
 
     public function testGroupWithLockHeldElsewhereIsFailed(): void
@@ -494,7 +526,9 @@ final class ReceptionHandlerTest extends TestCase
         $jobStartAction->method('start')->willReturnCallback(function (JobStartPayload $payload): JobStartResult {
             $this->calls[] = ['start', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
-            return new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
+            return $this->startedBefore
+                ? new JobStartResult(new JobKeyCollection(), $payload->getJobKeys())
+                : new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
         });
 
         $jobFinishAction = $this->createMock(JobFinishActionInterface::class);

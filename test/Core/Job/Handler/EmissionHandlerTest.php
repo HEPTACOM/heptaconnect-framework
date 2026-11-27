@@ -52,6 +52,11 @@ final class EmissionHandlerTest extends TestCase
 
     private array $logs = [];
 
+    /**
+     * Whether the storage reports every job as already started.
+     */
+    private bool $startedBefore = false;
+
     public function testJobsAreEmittedInChunksPerEntityTypeAndFinished(): void
     {
         $fooBarJobs = $this->createJobs(FooBarEntity::class, 11);
@@ -71,6 +76,26 @@ final class EmissionHandlerTest extends TestCase
             ['start', $this->getJobKeys($firstJobs), null],
             ['emit', FirstEntity::class, $this->getMappings($firstJobs)],
             ['finish', $this->getJobKeys($firstJobs), null],
+        ], $this->calls);
+    }
+
+    public function testJobsThatAreAlreadyStartedAreEmittedAgainAndLogged(): void
+    {
+        $this->startedBefore = true;
+        $jobs = $this->createJobs(FooBarEntity::class, 2);
+
+        $this->createHandler([])->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['notice', 'Jobs that are already started are run again', [
+                'code' => 1795775834,
+                'jobKeys' => $this->getJobKeys($jobs),
+            ]],
+        ], $this->logs);
+        static::assertSame([
+            ['start', $this->getJobKeys($jobs), null],
+            ['emit', FooBarEntity::class, $this->getMappings($jobs)],
+            ['finish', $this->getJobKeys($jobs), null],
         ], $this->calls);
     }
 
@@ -170,7 +195,9 @@ final class EmissionHandlerTest extends TestCase
         $jobStartAction->method('start')->willReturnCallback(function (JobStartPayload $payload): JobStartResult {
             $this->calls[] = ['start', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
-            return new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
+            return $this->startedBefore
+                ? new JobStartResult(new JobKeyCollection(), $payload->getJobKeys())
+                : new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
         });
 
         $jobFinishAction = $this->createMock(JobFinishActionInterface::class);
