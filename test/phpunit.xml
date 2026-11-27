@@ -11,6 +11,8 @@
     colors="true"
     columns="max"
     executionOrder="random"
+    failOnRisky="true"
+    failOnWarning="true"
     verbose="true"
     forceCoversAnnotation="true"
 >
