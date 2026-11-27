@@ -194,8 +194,93 @@ final class ReceptionActorTest extends TestCase
 
         static::assertInstanceOf(FailedReceptionAttachable::class, $firstFailure);
         static::assertInstanceOf(FailedReceptionAttachable::class, $secondFailure);
-        static::assertInstanceOf(\RuntimeException::class, $firstFailure->getThrowable());
-        static::assertSame($firstFailure->getThrowable(), $secondFailure->getThrowable());
+        static::assertSame('', $firstFailure->getMessage());
+        static::assertSame(0, $firstFailure->getCode());
+        static::assertSame($firstFailure, $secondFailure);
+    }
+
+    public function testEntitiesAStackYieldedBeforeItThrewFailAfterThePostProcessingSawThemUnmarked(): void
+    {
+        $first = new FooBarEntity();
+        $first->setPrimaryKey('first');
+        $second = new FooBarEntity();
+        $second->setPrimaryKey('second');
+        $seenDuringPostProcessing = [];
+        $context = $this->createContext(function (PostReceptionEvent $event) use ($first, $second, &$seenDuringPostProcessing): void {
+            $seenDuringPostProcessing = [
+                'saved' => \array_map(
+                    static fn (SaveMappingsData $data): ?string => $data->getEntity()->getPrimaryKey(),
+                    \iterable_to_array($event->getContext()->getPostProcessingBag()->of(SaveMappingsData::class))
+                ),
+                'marked' => [
+                    $first->getAttachment(FailedReceptionAttachable::class) !== null,
+                    $second->getAttachment(FailedReceptionAttachable::class) !== null,
+                ],
+            ];
+        });
+
+        $this->createActor()->performReception(
+            new TypedDatasetEntityCollection(FooBarEntity::class, [$first, $second]),
+            new ReceiverStack([new class() extends ReceiverContract {
+                public function receive(
+                    TypedDatasetEntityCollection $entities,
+                    ReceiveContextInterface $context,
+                    ReceiverStackInterface $stack
+                ): iterable {
+                    foreach ($entities as $entity) {
+                        yield $entity;
+
+                        throw new \RuntimeException('The receiver failed after the first entity.', 7);
+                    }
+                }
+
+                public function supports(): string
+                {
+                    return FooBarEntity::class;
+                }
+            }]),
+            $context
+        );
+
+        static::assertSame(['saved' => ['first'], 'marked' => [false, false]], $seenDuringPostProcessing);
+
+        foreach ([$first, $second] as $entity) {
+            $failure = $entity->getAttachment(FailedReceptionAttachable::class);
+
+            static::assertInstanceOf(FailedReceptionAttachable::class, $failure);
+            static::assertSame('The receiver failed after the first entity.', $failure->getMessage());
+            static::assertSame(7, $failure->getCode());
+        }
+    }
+
+    public function testEntitiesAreMarkedAndPostProcessedWhenLoggingTheStackFailureThrows(): void
+    {
+        $entity = new FooBarEntity();
+        $marked = new FooBarEntity();
+        $dispatched = 0;
+        $context = $this->createContext(static function () use (&$dispatched): void {
+            ++$dispatched;
+        });
+        $context->getPostProcessingBag()->add(new MarkAsFailedData($marked, new \RuntimeException('The receiver marked it.', 3)));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('critical')->willThrowException(new \LogicException('The logger is broken.'));
+
+        try {
+            (new ReceptionActor($logger, new DeepObjectIteratorContract()))->performReception(
+                new TypedDatasetEntityCollection(FooBarEntity::class, [$entity]),
+                new ReceiverStack([new ThrowReceiver()]),
+                $context
+            );
+            static::fail('The exception of the logger is expected to pass');
+        } catch (\LogicException $exception) {
+            static::assertSame('The logger is broken.', $exception->getMessage());
+        }
+
+        static::assertSame(1, $dispatched);
+        static::assertInstanceOf(FailedReceptionAttachable::class, $entity->getAttachment(FailedReceptionAttachable::class));
+        $markedFailure = $marked->getAttachment(FailedReceptionAttachable::class);
+        static::assertInstanceOf(FailedReceptionAttachable::class, $markedFailure);
+        static::assertSame('The receiver marked it.', $markedFailure->getMessage());
     }
 
     public function testOnlyAnEntityItsReceiverMarkedAsFailedIsMarkedWithThatFailure(): void
@@ -226,7 +311,7 @@ final class ReceptionActorTest extends TestCase
         $failure = $broken->getAttachment(FailedReceptionAttachable::class);
 
         static::assertInstanceOf(FailedReceptionAttachable::class, $failure);
-        static::assertSame('The entity is broken.', $failure->getThrowable()->getMessage());
+        static::assertSame('The entity is broken.', $failure->getMessage());
         static::assertNull($received->getAttachment(FailedReceptionAttachable::class));
     }
 
@@ -254,13 +339,24 @@ final class ReceptionActorTest extends TestCase
     }
 
     /**
-     * A context that collects the entities marked as failed, like the context of the core.
+     * A context that collects the entities marked as failed, like the context of the core, and passes the dispatched
+     * post-reception event to the given callable.
      */
-    private function createContext(): ReceiveContextInterface
+    private function createContext(?callable $onPostReception = null): ReceiveContextInterface
     {
         $postProcessingBag = new PostProcessorDataBag();
         $context = $this->createMock(ReceiveContextInterface::class);
         $context->method('getPostProcessingBag')->willReturn($postProcessingBag);
+
+        if ($onPostReception !== null) {
+            $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+            $eventDispatcher->method('dispatch')->willReturnCallback(static function (object $event) use ($onPostReception): object {
+                $onPostReception($event);
+
+                return $event;
+            });
+            $context->method('getEventDispatcher')->willReturn($eventDispatcher);
+        }
         $context->method('markAsFailed')->willReturnCallback(
             static function (DatasetEntityContract $entity, \Throwable $throwable) use ($postProcessingBag): void {
                 $postProcessingBag->add(new MarkAsFailedData($entity, $throwable));

@@ -91,7 +91,7 @@ final class ReceptionHandlerFailureTest extends TestCase
 
         $this->receive(['broken', 'received'], static function (FooBarEntity $entity) use ($failure): void {
             if ($entity->getPrimaryKey() === 'broken') {
-                $entity->attach(new FailedReceptionAttachable($failure));
+                $entity->attach(FailedReceptionAttachable::fromThrowable($failure));
             }
         });
 
@@ -107,12 +107,46 @@ final class ReceptionHandlerFailureTest extends TestCase
         $failure = new \RuntimeException('The receiver is broken.');
 
         $this->receive(['first', 'second'], static function (FooBarEntity $entity) use ($failure): void {
-            $entity->attach(new FailedReceptionAttachable($failure));
+            $entity->attach(FailedReceptionAttachable::fromThrowable($failure));
         });
 
         static::assertCount(1, $this->failed);
         static::assertSame([$this->jobKeys['first'], $this->jobKeys['second']], $this->failed[0]->getJobKeys()->asArray());
+        static::assertSame('The receiver is broken.' . \PHP_EOL . 'Code: 0', $this->failed[0]->getMessage());
         static::assertSame([], $this->finished);
+    }
+
+    public function testTheJobsOfEntitiesWithEqualFailuresFailTogether(): void
+    {
+        $this->receive(['first', 'second'], static function (FooBarEntity $entity): void {
+            $entity->attach(FailedReceptionAttachable::fromThrowable(new \RuntimeException('API rate limit exceeded', 429)));
+        });
+
+        static::assertCount(1, $this->failed);
+        static::assertSame([$this->jobKeys['first'], $this->jobKeys['second']], $this->failed[0]->getJobKeys()->asArray());
+        static::assertSame('API rate limit exceeded' . \PHP_EOL . 'Code: 429', $this->failed[0]->getMessage());
+        static::assertSame([], $this->finished);
+    }
+
+    public function testTheJobsOfEntitiesWithDifferentFailuresFailSeparately(): void
+    {
+        $this->receive(['first', 'second', 'third'], static function (FooBarEntity $entity): void {
+            if ($entity->getPrimaryKey() === 'first') {
+                $entity->attach(new FailedReceptionAttachable('The first is broken.', 1));
+            }
+
+            if ($entity->getPrimaryKey() === 'second') {
+                $entity->attach(new FailedReceptionAttachable('The second is broken.', 'E2'));
+            }
+        });
+
+        static::assertCount(2, $this->failed);
+        static::assertSame([$this->jobKeys['first']], $this->failed[0]->getJobKeys()->asArray());
+        static::assertSame('The first is broken.' . \PHP_EOL . 'Code: 1', $this->failed[0]->getMessage());
+        static::assertSame([$this->jobKeys['second']], $this->failed[1]->getJobKeys()->asArray());
+        static::assertSame('The second is broken.' . \PHP_EOL . 'Code: E2', $this->failed[1]->getMessage());
+        static::assertCount(1, $this->finished);
+        static::assertSame([$this->jobKeys['third']], $this->finished[0]->getJobKeys()->asArray());
     }
 
     public function testTheJobsFinishWhenNoEntityIsMarkedAsFailed(): void
