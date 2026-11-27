@@ -13,6 +13,9 @@ use Heptacom\HeptaConnect\Storage\Base\Contract\Action\Job\JobGetActionInterface
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Handler\MessageSubscriberInterface;
 
+/**
+ * @final This class will become final in version 0.10
+ */
 class MessageHandler implements MessageSubscriberInterface
 {
     private JobGetActionInterface $jobGetAction;

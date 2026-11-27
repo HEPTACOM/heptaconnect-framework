@@ -1,0 +1,3 @@
+services:
+    multi-namespace.library-service:
+        class: Heptacom\HeptaConnect\Core\Test\Fixture\ContainerBuilder\MultiNamespace\Library\LibraryService

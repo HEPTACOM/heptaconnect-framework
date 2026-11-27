@@ -209,6 +209,9 @@ abstract class RouteTestContract extends TestCase
         ])));
     }
 
+    /**
+     * Validates routes are neither found nor listed for reception anymore, once their portal nodes are deleted.
+     */
     public function testRouteLifecycleWithDeletedPortalNodes(): void
     {
         $createPayloads = new RouteCreatePayloads();

@@ -41,4 +41,29 @@ final class ExceptionCodeLoggerTest extends TestCase
         static::assertStringContainsString('Error Code: 200', $logger->logs[LogLevel::NOTICE]);
         static::assertStringContainsString('test_both_100_200', $logger->logs[LogLevel::NOTICE]);
     }
+
+    public function testCodesOfAllThrowablesArePrependedToTheMessage(): void
+    {
+        $logger = new class() extends AbstractLogger {
+            public array $logs = [];
+
+            public function log($level, $message, array $context = []): void
+            {
+                $this->logs[] = [$level, $message, $context];
+            }
+        };
+        $context = [
+            'first' => new \RuntimeException('first', 100),
+            'other' => 'value',
+            'second' => new \LogicException('second', 200),
+        ];
+
+        (new ExceptionCodeLogger($logger))->log(LogLevel::ERROR, 'message', $context);
+
+        static::assertSame([[
+            LogLevel::ERROR,
+            '[RuntimeException Code: 100] [LogicException Code: 200] message',
+            $context,
+        ]], $logger->logs);
+    }
 }

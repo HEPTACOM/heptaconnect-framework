@@ -28,4 +28,15 @@ final class InstructionFileLoaderTest extends TestCase
     {
         static::assertCount(1, (new InstructionFileLoader(__DIR__ . '/../../../Fixture/_files/portal-node-configuration.php'))->loadInstructions());
     }
+
+    public function testFailureNamesTheFile(): void
+    {
+        $path = __DIR__ . '/does-not-exists.php';
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionCode(1645611612);
+        $this->expectExceptionMessage('Can not load configuration file ' . $path);
+
+        (new InstructionFileLoader($path))->loadInstructions();
+    }
 }

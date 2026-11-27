@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Heptacom\HeptaConnect\Dataset\Base\Test;
 
 use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
+use Heptacom\HeptaConnect\Dataset\Base\DatasetEntityCollection;
 use Heptacom\HeptaConnect\Dataset\Base\ScalarCollection\IntegerCollection;
+use Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection;
 use Heptacom\HeptaConnect\Dataset\Base\Test\Fixture\SerializationDatasetEntity;
 use Heptacom\HeptaConnect\Dataset\Base\Test\Fixture\UsageStructCollection;
+use Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,6 +21,7 @@ use PHPUnit\Framework\TestCase;
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractObjectCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\JsonSerializeObjectVarsTrait
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\SetStateTrait
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection
  */
 final class CollectionTest extends TestCase
 {
@@ -235,6 +239,178 @@ final class CollectionTest extends TestCase
         static::assertSame($items, $collection->asArray());
     }
 
+    public function testSetStateIgnoresItemsThatAreNoArray(): void
+    {
+        $collection = UsageStructCollection::__set_state([
+            'items' => 'no array',
+        ]);
+        static::assertCount(0, $collection);
+    }
+
+    public function testPopAndShiftReturnTheRemovedItem(): void
+    {
+        $collection = new IntegerCollection([1, 2, 3]);
+
+        static::assertSame(3, $collection->pop());
+        static::assertSame(1, $collection->shift());
+        static::assertSame([2], $collection->asArray());
+    }
+
+    public function testReadingAMissingOffsetReturnsNullWithoutNotice(): void
+    {
+        $collection = new IntegerCollection([1]);
+        $errorReporting = \error_reporting(\E_ALL);
+
+        try {
+            static::assertNull($collection->offsetGet(5));
+            static::assertNull($collection['missing']);
+        } finally {
+            \error_reporting($errorReporting);
+        }
+    }
+
+    public function testMapPassesValueAndKey(): void
+    {
+        $collection = new IntegerCollection([5, 6]);
+
+        static::assertSame(['5@0', '6@1'], \iterable_to_array($collection->map(
+            static fn (int $value, int $key): string => $value . '@' . $key
+        )));
+    }
+
+    public function testColumnReadsValuesAndKeysByAccessor(): void
+    {
+        $withMethods = new class() {
+            public function id(): string
+            {
+                return 'method-id';
+            }
+
+            public function name(): string
+            {
+                return 'method';
+            }
+        };
+        $withProperties = new class() {
+            public string $id = 'property-id';
+
+            public string $name = 'property';
+        };
+        $withoutAccessor = new class() {
+        };
+        $items = [
+            ['id' => 'array-id', 'name' => 'array'],
+            ['other' => 'value'],
+            $withMethods,
+            $withProperties,
+            $withoutAccessor,
+            'scalar',
+        ];
+        $collection = new class($items) extends AbstractCollection {
+            protected function isValidItem($item): bool
+            {
+                return true;
+            }
+        };
+
+        static::assertSame([
+            ['array-id', 'array'],
+            [1, ['other' => 'value']],
+            ['method-id', 'method'],
+            ['property-id', 'property'],
+            [4, $withoutAccessor],
+            [5, 'scalar'],
+        ], $this->collectPairs($collection->column('name', 'id')));
+        static::assertSame([
+            [0, 'array'],
+            [1, ['other' => 'value']],
+            [2, 'method'],
+            [3, 'property'],
+            [4, $withoutAccessor],
+            [5, 'scalar'],
+        ], $this->collectPairs($collection->column('name')));
+    }
+
+    public function testColumnUsesOverriddenAccessor(): void
+    {
+        $collection = new class([1, 2]) extends AbstractCollection {
+            protected function isValidItem($item): bool
+            {
+                return \is_int($item);
+            }
+
+            protected function executeAccessor($item, ?string $accessor, $fallback)
+            {
+                return $accessor . $item;
+            }
+        };
+
+        static::assertSame([
+            'key1' => 'value1',
+            'key2' => 'value2',
+        ], \iterable_to_array($collection->column('value', 'key')));
+    }
+
+    public function testFilterValidKeepsKeys(): void
+    {
+        $collection = new class() extends AbstractCollection {
+            public function filterValidItems(iterable $items): array
+            {
+                return \iterable_to_array($this->filterValid($items));
+            }
+
+            protected function isValidItem($item): bool
+            {
+                return \is_int($item);
+            }
+        };
+
+        static::assertSame(['a' => 1, 'c' => 3], $collection->filterValidItems([
+            'a' => 1,
+            'b' => 'two',
+            'c' => 3,
+        ]));
+    }
+
+    public function testWithoutItemsReturnsAnEmptyCollectionOfTheSameType(): void
+    {
+        $collection = new IntegerCollection([1, 2]);
+        $emptyCollection = $collection->withoutItems();
+
+        static::assertInstanceOf(IntegerCollection::class, $emptyCollection);
+        static::assertCount(0, $emptyCollection);
+        static::assertCount(2, $collection);
+    }
+
+    public function testGroupByType(): void
+    {
+        $first = new SerializationDatasetEntity();
+        $second = new SerializationDatasetEntity();
+        $other = new class() extends SerializationDatasetEntity {
+        };
+        $collection = new UsageStructCollection([$first, $other, $second]);
+
+        $groups = \iterable_to_array($collection->groupByType());
+
+        static::assertSame([SerializationDatasetEntity::class, \get_class($other)], \array_keys($groups));
+        static::assertInstanceOf(DatasetEntityCollection::class, $groups[SerializationDatasetEntity::class]);
+        static::assertSame([$first, $second], $groups[SerializationDatasetEntity::class]->asArray());
+        static::assertSame([$other], $groups[\get_class($other)]->asArray());
+    }
+
+    public function testTypedCollectionOnlyAcceptsItsType(): void
+    {
+        $other = new class() extends SerializationDatasetEntity {
+        };
+        $collection = new TypedDatasetEntityCollection(\get_class($other), [
+            new SerializationDatasetEntity(),
+            $other,
+        ]);
+
+        static::assertSame(\get_class($other), $collection->getType());
+        static::assertSame([$other], $collection->asArray());
+    }
+
     /**
      * @return iterable<string, array<int, array<int, DatasetEntityContract>>>
      */
@@ -251,5 +427,16 @@ final class CollectionTest extends TestCase
         yield \DateTime::class => [[new \DateTime()]];
         yield \DateInterval::class => [[new \DateInterval('P1D')]];
         yield \Exception::class => [[new \Exception()]];
+    }
+
+    private function collectPairs(iterable $iterable): array
+    {
+        $result = [];
+
+        foreach ($iterable as $key => $value) {
+            $result[] = [$key, $value];
+        }
+
+        return $result;
     }
 }

@@ -32,4 +32,18 @@ final class StreamPathTest extends TestCase
 
         static::assertSame($testValue . 'foobar', $streamPath->buildPath('foobar'));
     }
+
+    public function testPathIsNestedByThreePairsOfTheFilename(): void
+    {
+        $streamPath = new StreamPathContract();
+
+        static::assertSame(
+            StreamPathContract::STORAGE_LOCATION . '/ab/cd/ef/abcdefgh',
+            $streamPath->buildPath('abcdefgh')
+        );
+        static::assertSame(
+            StreamPathContract::STORAGE_LOCATION . '/ab/c/abc',
+            $streamPath->buildPath('abc')
+        );
+    }
 }

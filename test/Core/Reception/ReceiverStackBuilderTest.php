@@ -106,4 +106,76 @@ final class ReceiverStackBuilderTest extends TestCase
 
         static::assertEquals([2, 1], $calc);
     }
+
+    public function testEveryStepIsLoggedAndTheStackRunsClonesInReverseOrder(): void
+    {
+        $logs = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('debug')->willReturnCallback(static function ($message, array $context = []) use (&$logs): void {
+            $logs[] = [$message, $context];
+        });
+
+        $source = $this->createReceiver(FooBarEntity::class);
+        $decorator = $this->createReceiver(FooBarEntity::class);
+        $arbitrary = $this->createReceiver(FooBarEntity::class);
+        $unsupported = $this->createReceiver(\stdClass::class);
+        $stackBuilder = new ReceiverStackBuilder(
+            new ReceiverCollection([$source, $unsupported, $decorator]),
+            FooBarEntity::class,
+            $logger,
+        );
+
+        static::assertTrue($stackBuilder->isEmpty());
+        static::assertSame($stackBuilder, $stackBuilder->push($unsupported));
+        static::assertTrue($stackBuilder->isEmpty());
+        static::assertSame($stackBuilder, $stackBuilder->push($arbitrary));
+        static::assertFalse($stackBuilder->isEmpty());
+        static::assertSame($stackBuilder, $stackBuilder->pushSource()->pushSource());
+        static::assertSame($stackBuilder, $stackBuilder->pushDecorators()->pushDecorators());
+
+        $stack = $stackBuilder->build();
+
+        static::assertSame([
+            ['ReceiverStackBuilder: Tried to push an arbitrary receiver, but it does not support type ' . FooBarEntity::class . '.', ['receiver' => $unsupported]],
+            ['ReceiverStackBuilder: Pushed an arbitrary receiver.', ['receiver' => $arbitrary]],
+            ['ReceiverStackBuilder: Pushed the source receiver.', ['receiver' => $source]],
+            ['ReceiverStackBuilder: Pushed the source receiver.', ['receiver' => $source]],
+            ['ReceiverStackBuilder: Pushed a decorator receiver.', ['receiver' => $decorator]],
+            ['ReceiverStackBuilder: Pushed a decorator receiver.', ['receiver' => $decorator]],
+            ['ReceiverStackBuilder: Built receiver stack.', []],
+        ], $logs);
+
+        $logs = [];
+        \iterable_to_array($stack->next(new TypedDatasetEntityCollection(FooBarEntity::class), $this->createMock(ReceiveContextInterface::class)));
+
+        static::assertCount(3, $logs);
+
+        foreach ([$decorator, $source, $arbitrary] as $index => $receiver) {
+            static::assertSame('Execute FlowComponent receiver', $logs[$index][0]);
+            static::assertInstanceOf(\get_class($receiver), $logs[$index][1]['receiver']);
+            static::assertNotSame($receiver, $logs[$index][1]['receiver']);
+        }
+    }
+
+    public function testWithoutSourceNothingIsPushed(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::never())->method('debug');
+        $stackBuilder = new ReceiverStackBuilder(
+            new ReceiverCollection([$this->createReceiver(\stdClass::class)]),
+            FooBarEntity::class,
+            $logger,
+        );
+
+        static::assertTrue($stackBuilder->pushSource()->pushDecorators()->isEmpty());
+    }
+
+    private function createReceiver(string $supports): ReceiverContract
+    {
+        $receiver = $this->createMock(ReceiverContract::class);
+        $receiver->method('supports')->willReturn($supports);
+        $receiver->method('receive')->willReturnCallback(static fn (TypedDatasetEntityCollection $entities, ReceiveContextInterface $context, ReceiverStackInterface $stack): iterable => $stack->next($entities, $context));
+
+        return $receiver;
+    }
 }

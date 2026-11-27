@@ -30,11 +30,14 @@ use Psr\Log\LoggerAwareTrait;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
+/**
+ * @final This class will become final in version 0.10
+ */
 class FlowComponent implements LoggerAwareInterface
 {
     use LoggerAwareTrait;
 
-    private ?int $defaultPriority = null;
+    private int $defaultPriority = 0;
 
     /**
      * @var ExplorerToken[]
@@ -156,7 +159,7 @@ class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<ExplorerContract>
+     * @return iterable<int, ExplorerContract>
      */
     public function buildExplorers(): iterable
     {
@@ -169,7 +172,7 @@ class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<EmitterContract>
+     * @return iterable<int, EmitterContract>
      */
     public function buildEmitters(): iterable
     {
@@ -186,7 +189,7 @@ class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<ReceiverContract>
+     * @return iterable<int, ReceiverContract>
      */
     public function buildReceivers(): iterable
     {
@@ -203,7 +206,7 @@ class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<StatusReporterContract>
+     * @return iterable<int, StatusReporterContract>
      */
     public function buildStatusReporters(): iterable
     {
@@ -216,7 +219,7 @@ class FlowComponent implements LoggerAwareInterface
     }
 
     /**
-     * @return iterable<HttpHandlerContract>
+     * @return iterable<int, HttpHandlerContract>
      */
     public function buildHttpHandlers(): iterable
     {
@@ -256,7 +259,7 @@ class FlowComponent implements LoggerAwareInterface
 
     public function reset(): void
     {
-        $this->defaultPriority = null;
+        $this->defaultPriority = 0;
         self::$explorerTokens = [];
         self::$emitterTokens = [];
         self::$receiverTokens = [];
@@ -274,8 +277,11 @@ class FlowComponent implements LoggerAwareInterface
         $format = '%sBuilder: You implement both "%s" and "%s". The "%s" method will not be executed.';
         $message = \sprintf($format, $builder, $method, $dropped, $dropped);
 
-        if ($this->logger instanceof LoggerInterface) {
-            $this->logger->warning($message, [
+        /** @var LoggerInterface|null $logger the LoggerAwareTrait of psr/log 1.1.0 documents the property as not nullable */
+        $logger = $this->logger;
+
+        if ($logger instanceof LoggerInterface) {
+            $logger->warning($message, [
                 'code' => 1636791700,
                 'builder' => $builder,
                 'method' => $method,

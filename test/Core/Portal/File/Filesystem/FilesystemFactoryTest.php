@@ -61,6 +61,8 @@ final class FilesystemFactoryTest extends TestCase
         $filesystem = $filesystemFactory->create($portalNodeKey);
 
         $filePath = $filesystem->toStoragePath('foobar.txt');
+
+        static::assertSame('heptaconnect-portalnode-a212c53a38e6498486c5c4faadf1f97f://foobar.txt', $filePath);
         $directoryPath = $filesystem->toStoragePath('directory.d');
         $firstFilePath = $filesystem->toStoragePath('directory.d/index.html');
         $subfilePath = $filesystem->toStoragePath('directory.d/foobaz.txt');

@@ -194,4 +194,59 @@ final class TranslatableStringTest extends TestCase
         $translatable->setFallback($anyValue);
         static::assertNull($translatable->getFallback());
     }
+
+    public function testSetStateSkipsNumericLocaleKeys(): void
+    {
+        $translatable = TranslatableString::__set_state([
+            'translations' => [
+                0 => 'zero',
+                'de-DE' => 'Hallo',
+            ],
+        ]);
+
+        static::assertSame(['de-DE'], $translatable->getLocaleKeys());
+    }
+
+    public function testGetTranslationReturnsTheFallbackOnlyWhenAsked(): void
+    {
+        $translatable = new TranslatableString();
+        $translatable->setFallback('fallback');
+        $translatable->setTranslation('de-DE', 'Hallo');
+
+        static::assertNull($translatable->getTranslation('en-GB'));
+        static::assertSame('fallback', $translatable->getTranslation('en-GB', true));
+        static::assertSame('Hallo', $translatable->getTranslation('de-DE'));
+        static::assertSame('Hallo', $translatable->getTranslation('de-DE', true));
+    }
+
+    public function testDeprecatedDefaultLocaleKeyRemovesTheFallback(): void
+    {
+        $translatable = new TranslatableString();
+        $translatable->setFallback('fallback');
+        $translatable->setTranslation('de-DE', 'Hallo');
+        $translatable->removeTranslation('de-DE');
+        static::assertSame('fallback', $translatable->getFallback());
+
+        $translatable->setTranslation('default', 'Standard');
+        static::assertNull($translatable->getFallback());
+
+        $translatable->setFallback('fallback');
+        static::assertSame('Standard', $translatable->getTranslation('default'));
+        static::assertNull($translatable->getFallback());
+
+        $translatable->setFallback('fallback');
+        $translatable->removeTranslation('default');
+        static::assertNull($translatable->getFallback());
+        static::assertSame([], $translatable->getLocaleKeys());
+    }
+
+    public function testLocaleKeysOnlyListStringKeys(): void
+    {
+        $translatable = new TranslatableString();
+        $translatable->setTranslation('de-DE', 'Hallo');
+        $translatable->setTranslation('123', 'numeric');
+        $translatable->setTranslation('en-GB', 'Hello');
+
+        static::assertSame(['de-DE', 'en-GB'], $translatable->getLocaleKeys());
+    }
 }

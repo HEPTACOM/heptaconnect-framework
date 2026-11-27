@@ -75,6 +75,10 @@ abstract class PackageContract
         return [];
     }
 
+    /**
+     * Returns the priority of the flow components of this package, that do not set a priority of their own.
+     * It defines their position within the flow component stacks.
+     */
     public function getDefaultFlowComponentPriority(): int
     {
         return 1000;

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Heptacom\HeptaConnect\Dataset\Base\Test;
 
+use Heptacom\HeptaConnect\Dataset\Base\ScalarCollection\IntegerCollection;
+use Heptacom\HeptaConnect\Dataset\Base\ScalarCollection\StringCollection;
 use Heptacom\HeptaConnect\Dataset\Base\Translatable\AbstractTranslatable;
 use Heptacom\HeptaConnect\Dataset\Base\Translatable\ScalarCollection\TranslatableBooleanCollection;
 use Heptacom\HeptaConnect\Dataset\Base\Translatable\ScalarCollection\TranslatableDateCollection;
@@ -14,6 +16,8 @@ use Heptacom\HeptaConnect\Dataset\Base\Translatable\ScalarCollection\Translatabl
 use PHPUnit\Framework\TestCase;
 
 /**
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\ScalarCollection\IntegerCollection
+ * @covers \Heptacom\HeptaConnect\Dataset\Base\ScalarCollection\StringCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Translatable\AbstractTranslatable
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Translatable\ScalarCollection\AbstractTranslatableScalarCollection
@@ -44,5 +48,38 @@ final class TranslatableScalarCollectionTest extends TestCase
         yield [new TranslatableFloatCollection()];
         yield [new TranslatableIntegerCollection()];
         yield [new TranslatableStringCollection()];
+    }
+
+    public function testMissingTranslationIsCreatedAndKept(): void
+    {
+        $translatable = new TranslatableStringCollection();
+        $fallback = $translatable->getFallback();
+
+        $created = $translatable->getTranslation('de-DE');
+
+        static::assertInstanceOf(StringCollection::class, $created);
+        static::assertNotSame($fallback, $created);
+        static::assertSame(['de-DE'], $translatable->getLocaleKeys());
+        static::assertSame($created, $translatable->getTranslation('de-DE'));
+        static::assertSame($created, $translatable->getTranslation('de-DE', true));
+        static::assertSame($fallback, $translatable->getTranslation('en-GB', true));
+        static::assertSame($fallback, $translatable->getFallback());
+        static::assertSame(['de-DE'], $translatable->getLocaleKeys());
+    }
+
+    public function testOnlyValuesOfTheCollectionTypeAreAccepted(): void
+    {
+        $translatable = new TranslatableStringCollection();
+        $fallback = new StringCollection(['fallback']);
+        $translation = new StringCollection(['translation']);
+
+        $translatable->setFallback($fallback);
+        $translatable->setFallback(new IntegerCollection([1]));
+        $translatable->setTranslation('de-DE', $translation);
+        $translatable->setTranslation('en-GB', new IntegerCollection([1]));
+
+        static::assertSame($fallback, $translatable->getFallback());
+        static::assertSame(['de-DE'], $translatable->getLocaleKeys());
+        static::assertSame($translation, $translatable->getTranslation('de-DE'));
     }
 }

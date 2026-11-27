@@ -104,11 +104,11 @@ abstract class IdentityMappingTestContract extends TestCase
         $facade = $this->createStorageFacade();
         $portalNodeDelete = $facade->getPortalNodeDeleteAction();
 
-        $portalNodeDelete->delete(new PortalNodeDeleteCriteria(new PortalNodeKeyCollection([
+        $portalNodeDelete->delete(new PortalNodeDeleteCriteria(new PortalNodeKeyCollection(\array_filter([
             $this->portalA,
             $this->portalB,
             $this->portalC,
-        ])));
+        ]))));
         $this->portalA = null;
         $this->portalB = null;
         $this->portalC = null;
@@ -153,7 +153,7 @@ abstract class IdentityMappingTestContract extends TestCase
 
     /**
      * Test identification of entities and transformation of their primary keys through the identity storage of mapping and mappings nodes.
-     * The focus is on the transfer from one portal node to another.
+     * The focus is on mapping the same entity twice in one portal node, which has to result in the same mapping node.
      *
      * @param class-string<DatasetEntityContract> $entityClass
      * @dataProvider provideEntityClasses
@@ -191,6 +191,9 @@ abstract class IdentityMappingTestContract extends TestCase
     }
 
     /**
+     * Validates reflecting an entity identified in portal node A to portal node B sets its primary key to the identity in portal node B.
+     * The original primary key is kept in an attached mapping.
+     *
      * @param class-string<DatasetEntityContract> $entityClass
      * @dataProvider provideEntityClasses
      */

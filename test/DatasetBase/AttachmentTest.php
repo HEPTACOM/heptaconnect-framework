@@ -163,4 +163,63 @@ final class AttachmentTest extends TestCase
 
         static::assertCount(0, $attachableAware->getAttachments());
     }
+
+    public function testIsAttachedComparesTheInstance(): void
+    {
+        $struct = new SerializationDatasetEntity();
+        $attachment = new AttachmentA();
+        $struct->attach($attachment);
+
+        static::assertTrue($struct->isAttached($attachment));
+        static::assertFalse($struct->isAttached(new AttachmentA()));
+    }
+
+    public function testGetAttachmentPrefersTheExactClass(): void
+    {
+        $struct = new SerializationDatasetEntity();
+        $child = new AttachmentAChild();
+        $parent = new AttachmentA();
+        $struct->attach($child);
+        $struct->attach($parent);
+
+        static::assertSame($parent, $struct->getAttachment(AttachmentA::class));
+        static::assertSame($child, $struct->getAttachment(AttachmentAChild::class));
+    }
+
+    public function testDetachByTypeKeepsOtherTypes(): void
+    {
+        $struct = new SerializationDatasetEntity();
+        $other = new SerializationDatasetEntity();
+        $struct->attach(new AttachmentA());
+        $struct->attach($other);
+
+        $struct->detachByType(AttachmentA::class);
+
+        static::assertSame([$other], $struct->getAttachments()->asArray());
+    }
+
+    public function testUnattachDetachesByType(): void
+    {
+        $struct = new SerializationDatasetEntity();
+        $other = new SerializationDatasetEntity();
+        $struct->attach(new AttachmentAChild());
+        $struct->attach($other);
+
+        $struct->unattach(AttachmentA::class);
+
+        static::assertSame([$other], $struct->getAttachments()->asArray());
+    }
+
+    public function testDetachRemovesOnlyTheGivenInstance(): void
+    {
+        $struct = new SerializationDatasetEntity();
+        $attachment = new AttachmentA();
+        $other = new SerializationDatasetEntity();
+        $struct->attach($attachment);
+        $struct->attach($other);
+
+        $struct->detach($attachment);
+
+        static::assertSame([$other], $struct->getAttachments()->asArray());
+    }
 }

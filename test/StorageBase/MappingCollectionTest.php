@@ -14,6 +14,7 @@ use Heptacom\HeptaConnect\Storage\Base\Test\Fixture\DatasetEntityStruct;
 use Heptacom\HeptaConnect\Storage\Base\Test\Fixture\FirstEntity;
 use Heptacom\HeptaConnect\Storage\Base\Test\Fixture\MappingStruct;
 use Heptacom\HeptaConnect\Storage\Base\Test\Fixture\SecondEntity;
+use Heptacom\HeptaConnect\Storage\Base\TypedMappingCollection;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -90,5 +91,21 @@ final class MappingCollectionTest extends TestCase
         static::assertEquals(DatasetEntityStruct::class, $groupByType[DatasetEntityStruct::class]->getType());
         static::assertEquals(FirstEntity::class, $groupByType[FirstEntity::class]->getType());
         static::assertEquals(SecondEntity::class, $groupByType[SecondEntity::class]->getType());
+    }
+
+    public function testTypedMappingCollectionOnlyTakesMappingsOfItsType(): void
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $mappingNodeKey = $this->createMock(MappingNodeKeyInterface::class);
+        $mapping = new MappingStruct($portalNodeKey, $mappingNodeKey, FirstEntity::class);
+
+        $collection = new TypedMappingCollection(FirstEntity::class, [
+            new \stdClass(),
+            $mapping,
+            new MappingStruct($portalNodeKey, $mappingNodeKey, SecondEntity::class),
+        ]);
+
+        static::assertSame(FirstEntity::class, $collection->getType());
+        static::assertSame([$mapping], \iterable_to_array($collection));
     }
 }

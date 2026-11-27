@@ -8,7 +8,9 @@ use Heptacom\HeptaConnect\Core\Component\LogMessage;
 use Heptacom\HeptaConnect\Core\Web\Http\HttpHandlingActor;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandleContextInterface;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandlerContract;
+use Heptacom\HeptaConnect\Portal\Base\Web\Http\Contract\HttpHandlerStackInterface;
 use Heptacom\HeptaConnect\Portal\Base\Web\Http\HttpHandlerStack;
+use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -58,5 +60,54 @@ final class HttpHandlingActorTest extends TestCase
         $context->method('getContainer')->willReturn($container);
 
         $actor->performHttpHandling($request, $response, $stack, $context);
+    }
+
+    public function testResponseOfTheStackIsReturned(): void
+    {
+        $factory = new Psr17Factory();
+        $request = $factory->createServerRequest('GET', 'https://example.com/');
+        $response = $factory->createResponse(501);
+        $stackResponse = $factory->createResponse(201);
+        $context = $this->createMock(HttpHandleContextInterface::class);
+
+        $stack = $this->createMock(HttpHandlerStackInterface::class);
+        $stack->expects(static::once())
+            ->method('next')
+            ->with($request, $response, $context)
+            ->willReturn($stackResponse);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::never())->method('critical');
+
+        static::assertSame($stackResponse, (new HttpHandlingActor($logger))->performHttpHandling($request, $response, $stack, $context));
+    }
+
+    public function testThrowingStackIsLoggedAndAnsweredWith500(): void
+    {
+        $factory = new Psr17Factory();
+        $request = $factory->createServerRequest('GET', 'https://example.com/');
+        $exception = new \RuntimeException('stack failed');
+
+        $stack = $this->createMock(HttpHandlerStackInterface::class);
+        $stack->method('next')->willThrowException($exception);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::once())
+            ->method('critical')
+            ->with(LogMessage::WEB_HTTP_HANDLE_NO_THROW(), [
+                'code' => 1636845126,
+                'request' => $request,
+                'stack' => $stack,
+                'exception' => $exception,
+            ]);
+
+        $response = (new HttpHandlingActor($logger))->performHttpHandling(
+            $request,
+            $factory->createResponse(501),
+            $stack,
+            $this->createMock(HttpHandleContextInterface::class)
+        );
+
+        static::assertSame(500, $response->getStatusCode());
     }
 }

@@ -26,7 +26,7 @@ use Heptacom\HeptaConnect\TestSuite\Storage\TestCase;
 abstract class PortalNodeAliasTestContract extends TestCase
 {
     /**
-     * Validates a complete portal node configuration "lifecycle" can be managed with the storage. It covers read, write, list and deletion of configuration entries.
+     * Validates a complete portal node alias "lifecycle" can be managed with the storage. It covers setting, getting, finding, listing and removing aliases, also by deleting their portal nodes.
      */
     public function testLifecycle(): void
     {
@@ -49,8 +49,10 @@ abstract class PortalNodeAliasTestContract extends TestCase
         ));
 
         static::assertCount(2, $createResults);
-        $portalA = $createResults[0]->getPortalNodeKey();
-        $portalB = $createResults[1]->getPortalNodeKey();
+        $portalA = $portalNodeKeys->first();
+        $portalB = $portalNodeKeys->last();
+        static::assertNotNull($portalA);
+        static::assertNotNull($portalB);
 
         $setAlias->set(new PortalNodeAliasSetPayloads([
             new PortalNodeAliasSetPayload($portalA, 'portal-a'),

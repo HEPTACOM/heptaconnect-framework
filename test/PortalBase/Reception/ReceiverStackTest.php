@@ -11,6 +11,7 @@ use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverContract;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverStackInterface;
 use Heptacom\HeptaConnect\Portal\Base\Reception\ReceiverStack;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Heptacom\HeptaConnect\Dataset\Base\AttachmentCollection
@@ -67,5 +68,23 @@ final class ReceiverStackTest extends TestCase
         static::assertCount(3, \iterable_to_array(
             $stack->next(new TypedDatasetEntityCollection(DatasetEntityContract::class), $this->createMock(ReceiveContextInterface::class))
         ));
+    }
+
+    public function testStackLogsTheExecutedReceiver(): void
+    {
+        $receiver = $this->createMock(ReceiverContract::class);
+        $receiver->expects(static::once())->method('receive')->willReturn([]);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::once())
+            ->method('debug')
+            ->with('Execute FlowComponent receiver', ['receiver' => $receiver]);
+
+        $stack = new ReceiverStack([$receiver]);
+        $stack->setLogger($logger);
+
+        static::assertSame([], \iterable_to_array($stack->next(
+            new TypedDatasetEntityCollection(DatasetEntityContract::class),
+            $this->createMock(ReceiveContextInterface::class)
+        )));
     }
 }

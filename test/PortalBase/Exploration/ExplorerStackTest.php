@@ -10,6 +10,7 @@ use Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExplorerContract;
 use Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExplorerStackInterface;
 use Heptacom\HeptaConnect\Portal\Base\Exploration\ExplorerStack;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Heptacom\HeptaConnect\Portal\Base\Exploration\ExplorerStack
@@ -57,5 +58,20 @@ final class ExplorerStackTest extends TestCase
         static::assertCount(3, \iterable_to_array($stack->next(
             $this->createMock(ExploreContextInterface::class)
         )));
+    }
+
+    public function testStackLogsTheExecutedExplorer(): void
+    {
+        $explorer = $this->createMock(ExplorerContract::class);
+        $explorer->expects(static::once())->method('explore')->willReturn([]);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::once())
+            ->method('debug')
+            ->with('Execute FlowComponent explorer', ['explorer' => $explorer]);
+
+        $stack = new ExplorerStack([$explorer]);
+        $stack->setLogger($logger);
+
+        static::assertSame([], \iterable_to_array($stack->next($this->createMock(ExploreContextInterface::class))));
     }
 }

@@ -12,6 +12,8 @@ use Heptacom\HeptaConnect\Storage\Base\Exception\UnsupportedStorageKeyException;
 interface IdentityErrorCreateActionInterface
 {
     /**
+     * Store exceptions attached to the given identities to be reviewed later.
+     *
      * @throws CreateException
      * @throws UnsupportedStorageKeyException
      */

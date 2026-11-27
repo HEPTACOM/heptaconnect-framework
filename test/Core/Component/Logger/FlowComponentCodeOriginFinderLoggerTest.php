@@ -10,6 +10,7 @@ use Heptacom\HeptaConnect\Portal\Base\Emission\Contract\EmitterContract;
 use Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExplorerCodeOriginFinderInterface;
 use Heptacom\HeptaConnect\Portal\Base\Exploration\Contract\ExplorerContract;
 use Heptacom\HeptaConnect\Portal\Base\FlowComponent\CodeOrigin;
+use Heptacom\HeptaConnect\Portal\Base\FlowComponent\Exception\CodeOriginNotFound;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverCodeOriginFinderInterface;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverContract;
 use Heptacom\HeptaConnect\Portal\Base\StatusReporting\Contract\StatusReporterCodeOriginFinderInterface;
@@ -23,6 +24,7 @@ use Psr\Log\LogLevel;
 /**
  * @covers \Heptacom\HeptaConnect\Core\Component\Logger\FlowComponentCodeOriginFinderLogger
  * @covers \Heptacom\HeptaConnect\Portal\Base\FlowComponent\CodeOrigin
+ * @covers \Heptacom\HeptaConnect\Portal\Base\FlowComponent\Exception\CodeOriginNotFound
  */
 final class FlowComponentCodeOriginFinderLoggerTest extends TestCase
 {
@@ -71,5 +73,68 @@ final class FlowComponentCodeOriginFinderLoggerTest extends TestCase
         static::assertSame((string) $codeOrigin, $logger->logs[LogLevel::CRITICAL]['test'][0]['receiver']);
         static::assertSame((string) $codeOrigin, $logger->logs[LogLevel::CRITICAL]['test'][0]['statusReporter']);
         static::assertSame((string) $codeOrigin, $logger->logs[LogLevel::CRITICAL]['test'][0]['httpHandler']);
+    }
+
+    public function testContextWithoutFlowComponentsIsPassedOnUnchanged(): void
+    {
+        $logger = $this->createLogger();
+        $object = new \stdClass();
+        $context = [
+            'object' => $object,
+            'string' => 'value',
+            'number' => 5,
+            'list' => [1, 2],
+        ];
+
+        $this->createDecorator($logger)->log(LogLevel::ERROR, 'message', $context);
+
+        static::assertSame([[LogLevel::ERROR, 'message', $context]], $logger->logs);
+    }
+
+    public function testFlowComponentWithoutCodeOriginIsLoggedAsIs(): void
+    {
+        $logger = $this->createLogger();
+        $httpHandler = $this->createMock(HttpHandlerContract::class);
+        $httpHandlerCodeOriginFinder = $this->createMock(HttpHandlerCodeOriginFinderInterface::class);
+        $httpHandlerCodeOriginFinder->method('findOrigin')->willThrowException(new CodeOriginNotFound($httpHandler, 123));
+
+        $this->createDecorator($logger, $httpHandlerCodeOriginFinder)->log(LogLevel::ERROR, 'message', [
+            'handler' => $httpHandler,
+        ]);
+
+        static::assertSame([
+            [LogLevel::DEBUG, 'Could not evaluate code origin in for log message', [
+                'code' => 123,
+                'flow_component_class' => \get_class($httpHandler),
+                'context_key' => 'handler',
+            ]],
+            [LogLevel::ERROR, 'message', ['handler' => $httpHandler]],
+        ], $logger->logs);
+    }
+
+    private function createDecorator(
+        AbstractLogger $logger,
+        ?HttpHandlerCodeOriginFinderInterface $httpHandlerCodeOriginFinder = null
+    ): FlowComponentCodeOriginFinderLogger {
+        return new FlowComponentCodeOriginFinderLogger(
+            $logger,
+            $this->createMock(EmitterCodeOriginFinderInterface::class),
+            $this->createMock(ExplorerCodeOriginFinderInterface::class),
+            $this->createMock(ReceiverCodeOriginFinderInterface::class),
+            $this->createMock(StatusReporterCodeOriginFinderInterface::class),
+            $httpHandlerCodeOriginFinder ?? $this->createMock(HttpHandlerCodeOriginFinderInterface::class)
+        );
+    }
+
+    private function createLogger(): AbstractLogger
+    {
+        return new class() extends AbstractLogger {
+            public array $logs = [];
+
+            public function log($level, $message, array $context = []): void
+            {
+                $this->logs[] = [$level, $message, $context];
+            }
+        };
     }
 }

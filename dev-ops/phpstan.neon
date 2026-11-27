@@ -6,6 +6,9 @@ rules:
 parameters:
 	checkMissingIterableValueType: false
 	inferPrivatePropertyTypeFromConstructor: true
+	# runtime checks of values that only PHPDoc types promise stay, as portals and integrations may pass anything;
+	# in exchange, a check that a PHPDoc type makes dead is not reported
+	treatPhpDocTypesAsCertain: false
 	paths:
 		- ../dev-ops/bin/phpstan/src/
 		- ../src/Core/
@@ -19,35 +22,43 @@ parameters:
 		- ../vendor/
 	ignoreErrors:
 		-
-			message: '#Return type \([a-zA-Z0-9\\_]+\) of method [a-zA-Z0-9\\_]+::(add|sub)\(\) should be covariant with return type \(static\(DateTime\)\) of method DateTime::(add|sub)\(\)#'
-			path: ../src/DatasetBase/Date.php
-		-
+			# __set_state creates the called class without arguments, which fails for collections that require their type
 			message: '#Unsafe usage of new static\(\)#'
 			path: ../src/DatasetBase/Support/SetStateTrait.php
 		-
+			# the collection accesses the methods and properties of its items by the names its callers give
 			message: '#^Variable (method call|property access) on object\.$#'
 			path: ../src/DatasetBase/Support/AbstractCollection.php
 		-
-			message: '#^Method Heptacom\\HeptaConnect\\Dataset\\Base\\Translatable\\ScalarCollection\\AbstractTranslatableScalarCollection::getInitialValue\(\) return type with generic interface Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\CollectionInterface does not specify its types: T$#'
-			path: ../src/DatasetBase/Translatable/ScalarCollection/AbstractTranslatableScalarCollection.php
+			# DatasetEntityContract keeps the deferral API, until it is removed in 0.10
+			message: '#^(Class Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract implements deprecated interface Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DeferralAwareInterface|Usage of deprecated trait Heptacom\\HeptaConnect\\Dataset\\Base\\Support\\DeferralAwareTrait in class Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract):#'
+			path: ../src/DatasetBase/Contract/DatasetEntityContract.php
 		-
-			# never trust user input
-			message: '#Instanceof between Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract and Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract will always evaluate to true.#'
-			path: ../src/PortalBase/Emission/Contract/EmitterContract.php
+			# PackageContract keeps the path methods in their trait, until they move into the class in 0.10
+			message: '#^Usage of deprecated trait Heptacom\\HeptaConnect\\Portal\\Base\\Portal\\Contract\\PathMethodsTrait in class Heptacom\\HeptaConnect\\Portal\\Base\\Portal\\Contract\\PackageContract:#'
+			path: ../src/PortalBase/Portal/Contract/PackageContract.php
 		-
-			# never trust user input
-			message: '#Instanceof between Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract and Heptacom\\HeptaConnect\\Dataset\\Base\\Contract\\DatasetEntityContract will always evaluate to true.#'
-			path: ../src/PortalBase/Exploration/Contract/ExplorerContract.php
+			# the core keeps throwing its own exception for callers that catch it, until it is removed in 0.10
+			message: '#^Instantiation of deprecated class Heptacom\\HeptaConnect\\Core\\Portal\\Exception\\DelegatingLoaderLoadException:#'
+			path: ../src/Core/Portal/PortalStackServiceContainerBuilder.php
 		-
-			# never trust user input
-			message: '#Instanceof between Heptacom\\HeptaConnect\\Portal\\Base\\Mapping\\Contract\\MappingInterface and Heptacom\\HeptaConnect\\Portal\\Base\\Mapping\\Contract\\MappingInterface will always evaluate to true.#'
-			path: ../src/StorageBase/TypedMappingCollection.php
+			# the core keeps its message handler extendable, until it becomes final in 0.10
+			message: '#^Class ''Heptacom\\HeptaConnect\\Core\\Flow\\MessageQueueFlow\\MessageHandler'' implements an interface must be final or abstract$#'
+			path: ../src/Core/Flow/MessageQueueFlow/MessageHandler.php
 		-
-			# psr/log 3 types the $message parameter of LoggerInterface::log() as string|Stringable, but this
-			# package still supports PHP 7.4 where union types are a parse error, so these log() overrides must
-			# keep $message untyped. Contravariant-safe (no runtime break) — phpstan strictness only.
-			message: '#^Method [a-zA-Z0-9\\_]+::log\(\) has parameter \$message with no type specified\.$#'
-			paths:
-				- ../src/Core/Component/Logger/ExceptionCodeLogger.php
-				- ../src/Core/Component/Logger/FlowComponentCodeOriginFinderLogger.php
-				- ../src/Core/Portal/PortalLogger.php
+			# the core keeps its package configuration extendable, until it becomes final in 0.10
+			message: '#^Class ''Heptacom\\HeptaConnect\\Core\\Component\\Composer\\PackageConfiguration'' that looks like a struct is expected to be final$#'
+			path: ../src/Core/Component/Composer/PackageConfiguration.php
+		-
+			# the core keeps its primary key changes attachable extendable, until it becomes final in 0.10
+			message: '#^Class ''Heptacom\\HeptaConnect\\Core\\Reception\\Support\\PrimaryKeyChangesAttachable'' implements an interface must be final or abstract$#'
+			path: ../src/Core/Reception/Support/PrimaryKeyChangesAttachable.php
+		-
+			# the flow component stays extendable, until it becomes final in 0.10
+			message: '#^Class ''Heptacom\\HeptaConnect\\Portal\\Base\\Builder\\FlowComponent'' implements an interface must be final or abstract$#'
+			path: ../src/PortalBase/Builder/FlowComponent.php
+		-
+			# the emission actor dispatches its jobs itself, until the message bus is extracted from the core
+			message: '#^Access to deprecated property \$jobDispatcher of class Heptacom\\HeptaConnect\\Core\\Emission\\EmissionActor:#'
+			path: ../src/Core/Emission/EmissionActor.php
+			count: 2

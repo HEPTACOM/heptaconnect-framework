@@ -11,7 +11,9 @@ use Heptacom\HeptaConnect\Core\Reception\Contract\ReceiverStackBuilderInterface;
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceptionActorInterface;
 use Heptacom\HeptaConnect\Core\Reception\ReceiveService;
 use Heptacom\HeptaConnect\Core\Test\Fixture\FooBarEntity;
+use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
 use Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection;
+use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiveContextInterface;
 use Heptacom\HeptaConnect\Portal\Base\Reception\Contract\ReceiverStackInterface;
 use Heptacom\HeptaConnect\Portal\Base\Reception\ReceiverStack;
 use Heptacom\HeptaConnect\Portal\Base\StorageKey\Contract\PortalNodeKeyInterface;
@@ -102,6 +104,127 @@ final class ReceiveServiceTest extends TestCase
             new TypedDatasetEntityCollection(FooBarEntity::class, \array_fill(0, $count, new FooBarEntity())),
             $portalNodeKey
         );
+    }
+
+    public function testMissingReceiverIsLoggedWithTypeAndPortalNode(): void
+    {
+        $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $stackBuilder = $this->createMock(ReceiverStackBuilderInterface::class);
+        $stackBuilder->method('pushSource')->willReturnSelf();
+        $stackBuilder->method('pushDecorators')->willReturnSelf();
+        $stackBuilder->method('isEmpty')->willReturn(true);
+        $stackBuilderFactory = $this->createMock(ReceiverStackBuilderFactoryInterface::class);
+        $stackBuilderFactory->method('createReceiverStackBuilder')->willReturn($stackBuilder);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::once())
+            ->method('critical')
+            ->with(LogMessage::RECEIVE_NO_RECEIVER_FOR_TYPE(), [
+                'type' => FooBarEntity::class,
+                'portalNodeKey' => $portalNodeKey,
+            ]);
+        $receptionActor = $this->createMock(ReceptionActorInterface::class);
+        $receptionActor->expects(static::never())->method('performReception');
+
+        $receiveService = new ReceiveService(
+            $this->createMock(ReceiveContextFactoryInterface::class),
+            $logger,
+            $this->createMock(StorageKeyGeneratorContract::class),
+            $stackBuilderFactory,
+            $receptionActor,
+        );
+        $receiveService->receive(new TypedDatasetEntityCollection(FooBarEntity::class, [new FooBarEntity()]), $portalNodeKey);
+    }
+
+    public function testStacksAndContextsAreCachedPerPortalNodeAndTypeAndHandedOutAsClones(): void
+    {
+        $portalNodeA = $this->createMock(PortalNodeKeyInterface::class);
+        $portalNodeB = $this->createMock(PortalNodeKeyInterface::class);
+        $storageKeyGenerator = $this->createMock(StorageKeyGeneratorContract::class);
+        $storageKeyGenerator->method('serialize')->willReturnCallback(
+            static fn (PortalNodeKeyInterface $key): string => $key === $portalNodeA ? 'a' : 'b'
+        );
+
+        $builtStacks = [];
+        $stackBuilderFactory = $this->createMock(ReceiverStackBuilderFactoryInterface::class);
+        $stackBuilderFactory->expects(static::exactly(3))
+            ->method('createReceiverStackBuilder')
+            ->willReturnCallback(function (PortalNodeKeyInterface $portalNodeKey, string $entityType) use (&$builtStacks): ReceiverStackBuilderInterface {
+                $stack = new ReceiverStack([]);
+                $builtStacks[] = [$portalNodeKey, $entityType, $stack];
+                $stackBuilder = $this->createMock(ReceiverStackBuilderInterface::class);
+                $stackBuilder->method('pushSource')->willReturnSelf();
+                $stackBuilder->method('pushDecorators')->willReturnSelf();
+                $stackBuilder->method('isEmpty')->willReturn(false);
+                $stackBuilder->method('build')->willReturn($stack);
+
+                return $stackBuilder;
+            });
+
+        $createdContexts = [];
+        $receiveContextFactory = $this->createMock(ReceiveContextFactoryInterface::class);
+        $receiveContextFactory->expects(static::exactly(2))
+            ->method('createContext')
+            ->willReturnCallback(function (PortalNodeKeyInterface $portalNodeKey) use (&$createdContexts): ReceiveContextInterface {
+                $context = $this->createMock(ReceiveContextInterface::class);
+                $createdContexts[] = [$portalNodeKey, $context];
+
+                return $context;
+            });
+
+        $receptions = [];
+        $receptionActor = $this->createMock(ReceptionActorInterface::class);
+        $receptionActor->expects(static::exactly(4))
+            ->method('performReception')
+            ->willReturnCallback(static function (
+                TypedDatasetEntityCollection $entities,
+                ReceiverStackInterface $stack,
+                ReceiveContextInterface $context
+            ) use (&$receptions): void {
+                $receptions[] = [$entities, $stack, $context];
+            });
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(static::never())->method('critical');
+
+        $receiveService = new ReceiveService(
+            $receiveContextFactory,
+            $logger,
+            $storageKeyGenerator,
+            $stackBuilderFactory,
+            $receptionActor,
+        );
+        $fooBars = new TypedDatasetEntityCollection(FooBarEntity::class, [new FooBarEntity()]);
+        $others = new TypedDatasetEntityCollection(DatasetEntityContract::class, [new FooBarEntity()]);
+
+        $receiveService->receive($fooBars, $portalNodeA);
+        $receiveService->receive($fooBars, $portalNodeA);
+        $receiveService->receive($others, $portalNodeA);
+        $receiveService->receive($fooBars, $portalNodeB);
+
+        static::assertSame([$portalNodeA, FooBarEntity::class], \array_slice($builtStacks[0], 0, 2));
+        static::assertSame([$portalNodeA, DatasetEntityContract::class], \array_slice($builtStacks[1], 0, 2));
+        static::assertSame([$portalNodeB, FooBarEntity::class], \array_slice($builtStacks[2], 0, 2));
+        static::assertSame($portalNodeA, $createdContexts[0][0]);
+        static::assertSame($portalNodeB, $createdContexts[1][0]);
+
+        $expectations = [
+            [$fooBars, $builtStacks[0][2], $createdContexts[0][1]],
+            [$fooBars, $builtStacks[0][2], $createdContexts[0][1]],
+            [$others, $builtStacks[1][2], $createdContexts[0][1]],
+            [$fooBars, $builtStacks[2][2], $createdContexts[1][1]],
+        ];
+
+        foreach ($expectations as $index => [$entities, $stack, $context]) {
+            static::assertSame($entities, $receptions[$index][0]);
+            static::assertEquals($stack, $receptions[$index][1]);
+            static::assertNotSame($stack, $receptions[$index][1]);
+            static::assertNotSame($context, $receptions[$index][2]);
+            static::assertInstanceOf(\get_class($context), $receptions[$index][2]);
+        }
+
+        static::assertNotSame($receptions[0][1], $receptions[1][1]);
+        static::assertNotSame($receptions[0][2], $receptions[1][2]);
     }
 
     /**

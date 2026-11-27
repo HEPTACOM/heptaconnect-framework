@@ -6,7 +6,6 @@
 /dev-ops/bin/easy-coding-standard/vendor/
 /dev-ops/bin/phpmd
 /dev-ops/bin/phpstan/vendor/
-/dev-ops/bin/psalm/vendor/
 /test/Core/Fixture/_files/portal_filesystem
 /test-composer-integration/vendor/*
 /test-suite-portal-test-portal/vendor/

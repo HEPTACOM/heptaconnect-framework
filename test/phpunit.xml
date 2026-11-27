@@ -14,6 +14,10 @@
     verbose="true"
     forceCoversAnnotation="true"
 >
+    <php>
+        <!-- PHP 7.4 without php.ini leaves out notices, which hides mutants that only cause one -->
+        <ini name="error_reporting" value="-1"/>
+    </php>
     <testsuites>
         <testsuite name="Core Tests">
             <directory>Core</directory>

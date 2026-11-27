@@ -41,7 +41,9 @@ abstract class PortalNodeStorageTestContract extends TestCase
         $portalNodeCreateResult = $portalNodeCreateAction->create(new PortalNodeCreatePayloads([
             new PortalNodeCreatePayload(PortalContract::class),
         ]));
-        $portalNodeKey = $portalNodeCreateResult[0]->getPortalNodeKey();
+        $createdPortalNode = $portalNodeCreateResult->first();
+        static::assertNotNull($createdPortalNode);
+        $portalNodeKey = $createdPortalNode->getPortalNodeKey();
         $set = $facade->getPortalNodeStorageSetAction();
 
         $set->set(new PortalNodeStorageSetPayload($portalNodeKey, new PortalNodeStorageSetItems([
@@ -61,10 +63,12 @@ abstract class PortalNodeStorageTestContract extends TestCase
             'FooBar ',
         ]))));
 
-        $getValues = \array_combine(
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getStorageKey(), $getResults),
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getValue(), $getResults)
-        );
+        $getValues = [];
+
+        foreach ($getResults as $getResult) {
+            $getValues[$getResult->getStorageKey()] = $getResult->getValue();
+        }
+
         \ksort($getValues);
 
         static::assertSame([
@@ -90,7 +94,9 @@ abstract class PortalNodeStorageTestContract extends TestCase
         $portalNodeCreateResult = $portalNodeCreateAction->create(new PortalNodeCreatePayloads([
             new PortalNodeCreatePayload(PortalContract::class),
         ]));
-        $portalNodeKey = $portalNodeCreateResult[0]->getPortalNodeKey();
+        $createdPortalNode = $portalNodeCreateResult->first();
+        static::assertNotNull($createdPortalNode);
+        $portalNodeKey = $createdPortalNode->getPortalNodeKey();
         $set = $facade->getPortalNodeStorageSetAction();
 
         $set->set(new PortalNodeStorageSetPayload($portalNodeKey, new PortalNodeStorageSetItems([
@@ -106,10 +112,12 @@ abstract class PortalNodeStorageTestContract extends TestCase
             'Foo<Bar',
         ]))));
 
-        $getValues = \array_combine(
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getStorageKey(), $getResults),
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getValue(), $getResults)
-        );
+        $getValues = [];
+
+        foreach ($getResults as $getResult) {
+            $getValues[$getResult->getStorageKey()] = $getResult->getValue();
+        }
+
         \ksort($getValues);
 
         static::assertSame([
@@ -157,10 +165,12 @@ abstract class PortalNodeStorageTestContract extends TestCase
 
         static::assertCount(2, $getResults);
 
-        $getValues = \array_combine(
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getStorageKey(), $getResults),
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getValue(), $getResults)
-        );
+        $getValues = [];
+
+        foreach ($getResults as $getResult) {
+            $getValues[$getResult->getStorageKey()] = $getResult->getValue();
+        }
+
         \ksort($getValues);
 
         static::assertSame([
@@ -177,10 +187,12 @@ abstract class PortalNodeStorageTestContract extends TestCase
 
         static::assertCount(1, $getResults);
 
-        $getValues = \array_combine(
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getStorageKey(), $getResults),
-            \array_map(static fn (PortalNodeStorageGetResult $g): string => $g->getValue(), $getResults)
-        );
+        $getValues = [];
+
+        foreach ($getResults as $getResult) {
+            $getValues[$getResult->getStorageKey()] = $getResult->getValue();
+        }
+
         \ksort($getValues);
 
         static::assertSame([

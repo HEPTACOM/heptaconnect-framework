@@ -43,7 +43,8 @@ abstract class WebHttpHandlerConfigurationTestContract extends TestCase
         ));
 
         static::assertCount(1, $createResults);
-        $portalA = $createResults[0]->getPortalNodeKey();
+        $portalA = $portalNodeKeys->first();
+        static::assertNotNull($portalA);
 
         $findResult = $configFind->find(new WebHttpHandlerConfigurationFindCriteria($portalA, 'foo-bar', 'some-config'));
 
