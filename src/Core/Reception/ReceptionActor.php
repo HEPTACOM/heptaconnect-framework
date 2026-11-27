@@ -7,7 +7,9 @@ namespace Heptacom\HeptaConnect\Core\Reception;
 use Heptacom\HeptaConnect\Core\Component\LogMessage;
 use Heptacom\HeptaConnect\Core\Event\PostReceptionEvent;
 use Heptacom\HeptaConnect\Core\Reception\Contract\ReceptionActorInterface;
+use Heptacom\HeptaConnect\Core\Reception\PostProcessing\MarkAsFailedData;
 use Heptacom\HeptaConnect\Core\Reception\PostProcessing\SaveMappingsData;
+use Heptacom\HeptaConnect\Core\Reception\Support\FailedReceptionAttachable;
 use Heptacom\HeptaConnect\Core\Reception\Support\PrimaryKeyChangesAttachable;
 use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
 use Heptacom\HeptaConnect\Dataset\Base\TypedDatasetEntityCollection;
@@ -47,11 +49,15 @@ final class ReceptionActor implements ReceptionActorInterface
             $object->attach($attachable);
         }
 
+        $stackFailure = null;
+
         try {
             foreach ($stack->next($entities, $context) as $receivedEntity) {
                 $context->getPostProcessingBag()->add(new SaveMappingsData($receivedEntity));
             }
         } catch (\Throwable $exception) {
+            $stackFailure = $exception;
+
             $this->logger->critical(LogMessage::RECEIVE_NO_THROW(), [
                 'type' => $entities->getType(),
                 'portalNodeKey' => $context->getPortalNodeKey(),
@@ -66,6 +72,23 @@ final class ReceptionActor implements ReceptionActorInterface
                 $this->logger->emergency(LogMessage::RECEIVE_NO_SAVE_MAPPINGS_NOT_PROCESSED(), [
                     'entity' => $saveMapping->getEntity(),
                 ]);
+            }
+
+            // the failures are attached after the post-processing, so it does not walk into them
+            if ($stackFailure instanceof \Throwable) {
+                // a yield does not tell whether the rest of the stack handled an entity, as a decorator yields before the
+                // source runs, so every entity fails its job; the mappings of the yielded ones are saved, so a retry updates them
+                $failure = FailedReceptionAttachable::fromThrowable($stackFailure);
+
+                /** @var DatasetEntityContract $entity */
+                foreach ($entities as $entity) {
+                    $entity->attach($failure);
+                }
+            }
+
+            /** @var MarkAsFailedData $markAsFailed */
+            foreach ($context->getPostProcessingBag()->of(MarkAsFailedData::class) as $markAsFailed) {
+                $markAsFailed->getEntity()->attach(FailedReceptionAttachable::fromThrowable($markAsFailed->getThrowable()));
             }
         }
     }
