@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptacom\HeptaConnect\Core\Test\Job\Handler;
 
 use Heptacom\HeptaConnect\Core\Emission\Contract\EmitServiceInterface;
+use Heptacom\HeptaConnect\Core\Emission\Exception\NoEmitterForPortalNodesException;
 use Heptacom\HeptaConnect\Core\Job\Handler\EmissionHandler;
 use Heptacom\HeptaConnect\Core\Job\JobData;
 use Heptacom\HeptaConnect\Core\Job\JobDataCollection;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
+ * @covers \Heptacom\HeptaConnect\Core\Emission\Exception\NoEmitterForPortalNodesException
  * @covers \Heptacom\HeptaConnect\Core\Job\Handler\EmissionHandler
  * @covers \Heptacom\HeptaConnect\Core\Job\JobData
  * @covers \Heptacom\HeptaConnect\Core\Job\JobDataCollection
@@ -50,6 +52,22 @@ final class EmissionHandlerTest extends TestCase
 
     private array $logs = [];
 
+    /**
+     * Whether the storage reports every job as already started.
+     */
+    private bool $startedBefore = false;
+
+    /**
+     * Job keys whose start fails in the storage.
+     *
+     * @var JobKeyInterface[]
+     */
+    private array $throwingStartJobKeys = [];
+
+    private bool $throwingLogger = false;
+
+    private bool $throwingFail = false;
+
     public function testJobsAreEmittedInChunksPerEntityTypeAndFinished(): void
     {
         $fooBarJobs = $this->createJobs(FooBarEntity::class, 11);
@@ -70,6 +88,69 @@ final class EmissionHandlerTest extends TestCase
             ['emit', FirstEntity::class, $this->getMappings($firstJobs)],
             ['finish', $this->getJobKeys($firstJobs), null],
         ], $this->calls);
+    }
+
+    public function testJobsThatAreAlreadyStartedAreEmittedAgainAndLogged(): void
+    {
+        $this->startedBefore = true;
+        $jobs = $this->createJobs(FooBarEntity::class, 2);
+
+        $this->createHandler([])->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['notice', 'Jobs that are already started are run again', [
+                'code' => 1795775834,
+                'jobKeys' => $this->getJobKeys($jobs),
+            ]],
+        ], $this->logs);
+        static::assertSame([
+            ['start', $this->getJobKeys($jobs), null],
+            ['emit', FooBarEntity::class, $this->getMappings($jobs)],
+            ['finish', $this->getJobKeys($jobs), null],
+        ], $this->calls);
+    }
+
+    public function testAFailingStartStopsOnlyItsChunk(): void
+    {
+        $jobs = $this->createJobs(FooBarEntity::class, 12);
+        $firstChunk = \array_slice($jobs, 0, 10);
+        $secondChunk = \array_slice($jobs, 10);
+        $this->throwingStartJobKeys = [$jobs[0]->getJobKey()];
+
+        $this->createHandler([])->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertCount(1, $this->logs);
+        static::assertSame('Handling of the jobs stopped, so they may stay started: Start failed', $this->logs[0][1]);
+        static::assertSame(1795776020, $this->logs[0][2]['code']);
+        static::assertSame($this->getJobKeys($firstChunk), $this->logs[0][2]['jobKeys']);
+        static::assertSame(4321, $this->logs[0][2]['exception']->getCode());
+        static::assertSame([
+            ['start', $this->getJobKeys($firstChunk), null],
+            ['start', $this->getJobKeys($secondChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($secondChunk)],
+            ['finish', $this->getJobKeys($secondChunk), null],
+        ], $this->calls);
+    }
+
+    public function testAFailingLoggerLeavesTheChunkFailedAndTheNextChunkIsEmitted(): void
+    {
+        $jobs = $this->createJobs(FooBarEntity::class, 12);
+        $firstChunk = \array_slice($jobs, 0, 10);
+        $secondChunk = \array_slice($jobs, 10);
+        $this->throwingLogger = true;
+
+        $this->createHandler([$firstChunk[0]->getMappingComponent()->getExternalId()])
+            ->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['start', $this->getJobKeys($firstChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($firstChunk)],
+            ['fail', $this->getJobKeys($firstChunk), 'Emitter failed' . \PHP_EOL . 'Code: 1234'],
+            ['start', $this->getJobKeys($secondChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($secondChunk)],
+            ['finish', $this->getJobKeys($secondChunk), null],
+        ], $this->calls);
+        static::assertSame(['error', 'error'], \array_column($this->logs, 0));
     }
 
     public function testFailedEmissionFailsTheChunkAndContinuesWithTheNextChunk(): void
@@ -97,20 +178,69 @@ final class EmissionHandlerTest extends TestCase
         ], $this->calls);
     }
 
+    public function testOnlyTheJobsOfPortalNodesWithoutEmitterFail(): void
+    {
+        $jobsA = $this->createJobs(FooBarEntity::class, 2);
+        $jobsB = $this->createJobs(FooBarEntity::class, 2);
+        $jobs = [$jobsA[0], $jobsB[0], $jobsA[1], $jobsB[1]];
+        $message = '1 portal nodes have no emitter for the entity type ' . FooBarEntity::class;
+
+        $this->createHandler([], [$jobsA[0]->getMappingComponent()->getPortalNodeKey()])
+            ->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['error', $message, [
+                'code' => 1686752874,
+                'jobKeys' => $this->getJobKeys($jobsA),
+            ]],
+        ], $this->logs);
+        static::assertSame([
+            ['start', $this->getJobKeys($jobs), null],
+            ['emit', FooBarEntity::class, $this->getMappings($jobs)],
+            ['fail', $this->getJobKeys($jobsA), $message . \PHP_EOL . 'Code: 1795775344'],
+            ['finish', $this->getJobKeys($jobsB), null],
+        ], $this->calls);
+    }
+
+    public function testNothingFinishesWhenNoPortalNodeHasAnEmitterAndTheNextChunkIsEmitted(): void
+    {
+        $jobs = $this->createJobs(FooBarEntity::class, 12);
+        $firstChunk = \array_slice($jobs, 0, 10);
+        $secondChunk = \array_slice($jobs, 10);
+        $message = '1 portal nodes have no emitter for the entity type ' . FooBarEntity::class . \PHP_EOL . 'Code: 1795775344';
+
+        $this->createHandler([], [$jobs[0]->getMappingComponent()->getPortalNodeKey()])
+            ->triggerEmission(new JobDataCollection($jobs));
+
+        static::assertSame([
+            ['start', $this->getJobKeys($firstChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($firstChunk)],
+            ['fail', $this->getJobKeys($firstChunk), $message],
+            ['start', $this->getJobKeys($secondChunk), null],
+            ['emit', FooBarEntity::class, $this->getMappings($secondChunk)],
+            ['fail', $this->getJobKeys($secondChunk), $message],
+        ], $this->calls);
+    }
+
     /**
-     * @param string[] $failingExternalIds
+     * @param string[]                 $failingExternalIds
+     * @param PortalNodeKeyInterface[] $portalNodesWithoutEmitter
      */
-    private function createHandler(array $failingExternalIds): EmissionHandler
+    private function createHandler(array $failingExternalIds, array $portalNodesWithoutEmitter = []): EmissionHandler
     {
         $emitService = $this->createMock(EmitServiceInterface::class);
         $emitService->method('emit')->willReturnCallback(
-            function (TypedMappingComponentCollection $mappings) use ($failingExternalIds): void {
+            function (TypedMappingComponentCollection $mappings) use ($failingExternalIds, $portalNodesWithoutEmitter): void {
                 $this->calls[] = ['emit', $mappings->getType(), $mappings->asArray()];
 
                 foreach ($mappings as $mapping) {
                     if (\in_array($mapping->getExternalId(), $failingExternalIds, true)) {
                         throw new \RuntimeException('Emitter failed', 1234);
                     }
+                }
+
+                if ($portalNodesWithoutEmitter !== []) {
+                    throw new NoEmitterForPortalNodesException($mappings->getType(), $portalNodesWithoutEmitter, 1795775344);
                 }
             }
         );
@@ -119,7 +249,15 @@ final class EmissionHandlerTest extends TestCase
         $jobStartAction->method('start')->willReturnCallback(function (JobStartPayload $payload): JobStartResult {
             $this->calls[] = ['start', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
-            return new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
+            foreach ($payload->getJobKeys() as $jobKey) {
+                if (\in_array($jobKey, $this->throwingStartJobKeys, true)) {
+                    throw new \RuntimeException('Start failed', 4321);
+                }
+            }
+
+            return $this->startedBefore
+                ? new JobStartResult(new JobKeyCollection(), $payload->getJobKeys())
+                : new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
         });
 
         $jobFinishAction = $this->createMock(JobFinishActionInterface::class);
@@ -133,6 +271,10 @@ final class EmissionHandlerTest extends TestCase
         $jobFailAction->method('fail')->willReturnCallback(function (JobFailPayload $payload): JobFailResult {
             $this->calls[] = ['fail', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
+            if ($this->throwingFail) {
+                throw new \RuntimeException('Fail failed', 5432);
+            }
+
             return new JobFailResult($payload->getJobKeys(), new JobKeyCollection());
         });
 
@@ -141,6 +283,10 @@ final class EmissionHandlerTest extends TestCase
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info'] as $level) {
             $logger->method($level)->willReturnCallback(function ($message, array $context = []) use ($level): void {
                 $this->logs[] = [$level, $message, $context];
+
+                if ($this->throwingLogger) {
+                    throw new \RuntimeException('Logger failed');
+                }
             });
         }
 
@@ -153,6 +299,9 @@ final class EmissionHandlerTest extends TestCase
     private function createJobs(string $entityType, int $count): array
     {
         $portalNodeKey = $this->createMock(PortalNodeKeyInterface::class);
+        $portalNodeKey->method('equals')->willReturnCallback(
+            static fn (PortalNodeKeyInterface $other): bool => $other === $portalNodeKey
+        );
         $result = [];
 
         for ($index = 0; $index < $count; ++$index) {

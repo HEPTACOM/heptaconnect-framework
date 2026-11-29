@@ -10,6 +10,7 @@ use Heptacom\HeptaConnect\Core\Emission\Contract\EmitContextFactoryInterface;
 use Heptacom\HeptaConnect\Core\Emission\Contract\EmitterStackBuilderFactoryInterface;
 use Heptacom\HeptaConnect\Core\Emission\Contract\EmitterStackBuilderInterface;
 use Heptacom\HeptaConnect\Core\Emission\EmitService;
+use Heptacom\HeptaConnect\Core\Emission\Exception\NoEmitterForPortalNodesException;
 use Heptacom\HeptaConnect\Core\Test\Fixture\FooBarEntity;
 use Heptacom\HeptaConnect\Dataset\Base\Contract\DatasetEntityContract;
 use Heptacom\HeptaConnect\Portal\Base\Emission\Contract\EmitContextInterface;
@@ -26,6 +27,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @covers \Heptacom\HeptaConnect\Core\Emission\EmitService
+ * @covers \Heptacom\HeptaConnect\Core\Emission\Exception\NoEmitterForPortalNodesException
  * @covers \Heptacom\HeptaConnect\Core\Component\LogMessage
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractCollection
  * @covers \Heptacom\HeptaConnect\Dataset\Base\Support\AbstractObjectCollection
@@ -62,6 +64,12 @@ final class EmitServiceTest extends TestCase
             $stackBuilderFactory,
             $this->createMock(EmissionActorInterface::class),
         );
+
+        if ($count > 0) {
+            $this->expectException(NoEmitterForPortalNodesException::class);
+            $this->expectExceptionCode(1795775344);
+        }
+
         $emitService->emit(new TypedMappingComponentCollection(FooBarEntity::class, \array_fill(0, $count, $mapping)));
     }
 
@@ -101,6 +109,12 @@ final class EmitServiceTest extends TestCase
             $stackBuilderFactory,
             $this->createMock(EmissionActorInterface::class),
         );
+
+        if ($count > 0) {
+            $this->expectException(NoEmitterForPortalNodesException::class);
+            $this->expectExceptionCode(1795775344);
+        }
+
         $emitService->emit(new TypedMappingComponentCollection(FooBarEntity::class, \array_fill(0, $count, $mapping)));
     }
 
@@ -193,7 +207,7 @@ final class EmitServiceTest extends TestCase
         }
     }
 
-    public function testPortalNodeWithoutEmitterIsLoggedAndSkipped(): void
+    public function testPortalNodeWithoutEmitterIsLoggedAndReportedAfterTheOthersEmitted(): void
     {
         $portalNodeA = $this->createPortalNodeKey();
         $portalNodeB = $this->createPortalNodeKey();
@@ -237,10 +251,18 @@ final class EmitServiceTest extends TestCase
             $stackBuilderFactory,
             $emissionActor,
         );
-        $emitService->emit(new TypedMappingComponentCollection(FooBarEntity::class, [
-            new MappingComponentStruct($portalNodeA, FooBarEntity::class, 'a'),
-            new MappingComponentStruct($portalNodeB, FooBarEntity::class, 'b'),
-        ]));
+
+        try {
+            $emitService->emit(new TypedMappingComponentCollection(FooBarEntity::class, [
+                new MappingComponentStruct($portalNodeA, FooBarEntity::class, 'a'),
+                new MappingComponentStruct($portalNodeB, FooBarEntity::class, 'b'),
+            ]));
+            static::fail('The portal node without emitter is expected to be reported');
+        } catch (NoEmitterForPortalNodesException $exception) {
+            static::assertSame(FooBarEntity::class, $exception->getEntityType());
+            static::assertSame([$portalNodeA], $exception->getPortalNodeKeys());
+            static::assertSame('1 portal nodes have no emitter for the entity type ' . FooBarEntity::class, $exception->getMessage());
+        }
     }
 
     /**

@@ -86,6 +86,22 @@ final class ReceptionHandlerTest extends TestCase
     private array $logs = [];
 
     /**
+     * Whether the storage reports every job as already started.
+     */
+    private bool $startedBefore = false;
+
+    /**
+     * Job keys whose start fails in the storage.
+     *
+     * @var JobKeyInterface[]
+     */
+    private array $throwingStartJobKeys = [];
+
+    private bool $throwingLogger = false;
+
+    private bool $throwingFail = false;
+
+    /**
      * Pairs of serialized name and storage key, as one name can belong to several equal keys.
      */
     private array $keys = [];
@@ -246,6 +262,100 @@ final class ReceptionHandlerTest extends TestCase
         yield 'other entity type' => ['other entity type', 1636503507];
         yield 'other external id' => ['other external id', 1636503508];
         yield 'unsupported storage key' => ['unsupported storage key', 0];
+    }
+
+    public function testJobsThatAreAlreadyStartedAreReceivedAgainAndLogged(): void
+    {
+        $this->startedBefore = true;
+        $route = $this->createRouteKey('route-1');
+        $this->routes = [$this->createRoute($route, $this->source, $this->target)];
+        $entity = $this->createEntity('a');
+        $job = $this->createJob($route, $entity, 'a');
+
+        $this->createHandler()->triggerReception(new JobDataCollection([$job]));
+
+        static::assertSame([[
+            'notice',
+            'Jobs that are already started are run again',
+            ['code' => 1795775835, 'jobKeys' => [$job->getJobKey()]],
+        ]], $this->logs);
+        static::assertSame([
+            ['routes', [$route]],
+            ['lock', $this->lockName('source', 'target', 'a')],
+            ['map', $this->source, [$entity]],
+            ['reflect', $this->target, [$entity]],
+            ['start', [$job->getJobKey()], null],
+            ['receive', $this->target, FooBarEntity::class, [$entity]],
+            ['finish', [$job->getJobKey()], null],
+            ['release', $this->lockName('source', 'target', 'a')],
+        ], $this->calls);
+    }
+
+    public function testAFailingStartStopsOnlyItsGroup(): void
+    {
+        $route = $this->createRouteKey('route-1');
+        $otherRoute = $this->createRouteKey('route-2');
+        $this->routes = [
+            $this->createRoute($route, $this->source, $this->target),
+            $this->createRoute($otherRoute, $this->source, $this->otherTarget),
+        ];
+        $entityA = $this->createEntity('a');
+        $entityC = $this->createEntity('c');
+        $jobA = $this->createJob($route, $entityA, 'a');
+        $jobC = $this->createJob($otherRoute, $entityC, 'c');
+        $this->throwingStartJobKeys = [$jobA->getJobKey()];
+
+        $this->createHandler()->triggerReception(new JobDataCollection([$jobA, $jobC]));
+
+        static::assertCount(1, $this->logs);
+        static::assertSame('Handling of the jobs stopped, so they may stay started: Start failed', $this->logs[0][1]);
+        static::assertSame(1795776021, $this->logs[0][2]['code']);
+        static::assertSame([$jobA->getJobKey()], $this->logs[0][2]['jobKeys']);
+        static::assertSame([
+            ['routes', [$route, $otherRoute]],
+            ['lock', $this->lockName('source', 'target', 'a')],
+            ['lock', $this->lockName('source', 'target-2', 'c')],
+            ['map', $this->source, [$entityA]],
+            ['reflect', $this->target, [$entityA]],
+            ['start', [$jobA->getJobKey()], null],
+            ['map', $this->source, [$entityC]],
+            ['reflect', $this->otherTarget, [$entityC]],
+            ['start', [$jobC->getJobKey()], null],
+            ['receive', $this->otherTarget, FooBarEntity::class, [$entityC]],
+            ['finish', [$jobC->getJobKey()], null],
+            ['release', $this->lockName('source', 'target', 'a')],
+            ['release', $this->lockName('source', 'target-2', 'c')],
+        ], $this->calls);
+    }
+
+    public function testAFailingFailOfLockedJobsIsLoggedAndTheOtherGroupsAreReceived(): void
+    {
+        $route = $this->createRouteKey('route-1');
+        $this->routes = [$this->createRoute($route, $this->source, $this->target)];
+        $this->unacquirableLocks = [$this->lockName('source', 'target', 'a')];
+        $this->throwingFail = true;
+        $entityA = $this->createEntity('a');
+        $entityB = $this->createEntity('b');
+        $jobA = $this->createJob($route, $entityA, 'a');
+        $jobB = $this->createJob($route, $entityB, 'b');
+
+        $this->createHandler()->triggerReception(new JobDataCollection([$jobA, $jobB]));
+
+        static::assertCount(1, $this->logs);
+        static::assertSame('Handling of the jobs stopped, so they may stay started: Fail failed', $this->logs[0][1]);
+        static::assertSame([$jobA->getJobKey()], $this->logs[0][2]['jobKeys']);
+        static::assertSame([
+            ['routes', [$route]],
+            ['lock', $this->lockName('source', 'target', 'a')],
+            ['fail', [$jobA->getJobKey()], 'Another process receives the same entity at the same time'],
+            ['lock', $this->lockName('source', 'target', 'b')],
+            ['map', $this->source, [$entityB]],
+            ['reflect', $this->target, [$entityB]],
+            ['start', [$jobB->getJobKey()], null],
+            ['receive', $this->target, FooBarEntity::class, [$entityB]],
+            ['finish', [$jobB->getJobKey()], null],
+            ['release', $this->lockName('source', 'target', 'b')],
+        ], $this->calls);
     }
 
     public function testGroupWithLockHeldElsewhereIsFailed(): void
@@ -487,6 +597,10 @@ final class ReceptionHandlerTest extends TestCase
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info'] as $level) {
             $logger->method($level)->willReturnCallback(function ($message, array $context = []) use ($level): void {
                 $this->logs[] = [$level, $message, $context];
+
+                if ($this->throwingLogger) {
+                    throw new \RuntimeException('Logger failed');
+                }
             });
         }
 
@@ -494,7 +608,15 @@ final class ReceptionHandlerTest extends TestCase
         $jobStartAction->method('start')->willReturnCallback(function (JobStartPayload $payload): JobStartResult {
             $this->calls[] = ['start', $payload->getJobKeys()->asArray(), $payload->getMessage()];
 
-            return new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
+            foreach ($payload->getJobKeys() as $jobKey) {
+                if (\in_array($jobKey, $this->throwingStartJobKeys, true)) {
+                    throw new \RuntimeException('Start failed', 4321);
+                }
+            }
+
+            return $this->startedBefore
+                ? new JobStartResult(new JobKeyCollection(), $payload->getJobKeys())
+                : new JobStartResult($payload->getJobKeys(), new JobKeyCollection());
         });
 
         $jobFinishAction = $this->createMock(JobFinishActionInterface::class);
@@ -507,6 +629,10 @@ final class ReceptionHandlerTest extends TestCase
         $jobFailAction = $this->createMock(JobFailActionInterface::class);
         $jobFailAction->method('fail')->willReturnCallback(function (JobFailPayload $payload): JobFailResult {
             $this->calls[] = ['fail', $payload->getJobKeys()->asArray(), $payload->getMessage()];
+
+            if ($this->throwingFail) {
+                throw new \RuntimeException('Fail failed', 5432);
+            }
 
             return new JobFailResult($payload->getJobKeys(), new JobKeyCollection());
         });
