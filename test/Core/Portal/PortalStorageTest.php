@@ -148,7 +148,7 @@ final class PortalStorageTest extends TestCase
         static::assertDeleteCriteria(['42'], $criteria);
         static::assertSame([], $this->errors);
         static::assertSame([
-            ['Deleted an unreadable value in the portal storage', [
+            ['Deleted a value from the portal storage, as it can not be read or is null', [
                 'code' => 1795775134,
                 'portalNodeKey' => $this->portalNodeKey,
                 'key' => '42',
@@ -171,7 +171,7 @@ final class PortalStorageTest extends TestCase
         static::assertDeleteCriteria(['key'], $criteria);
         static::assertSame($errorCodes, \array_map(static fn (array $error): int => $error[1]['code'], $this->errors));
         static::assertSame([
-            ['Deleted an unreadable value in the portal storage', [
+            ['Deleted a value from the portal storage, as it can not be read or is null', [
                 'code' => 1795775134,
                 'portalNodeKey' => $this->portalNodeKey,
                 'key' => 'key',
@@ -534,7 +534,7 @@ final class PortalStorageTest extends TestCase
         static::assertDeleteCriteria(['b'], $deleteCriteria);
         static::assertSame([], $this->errors);
         static::assertSame([
-            ['Deleted an unreadable value in the portal storage', [
+            ['Deleted a value from the portal storage, as it can not be read or is null', [
                 'code' => 1795775134,
                 'portalNodeKey' => $this->portalNodeKey,
                 'key' => 'b',
@@ -563,7 +563,7 @@ final class PortalStorageTest extends TestCase
         static::assertDeleteCriteria($unreadableKeys, $deleteCriteria);
         static::assertSame([1631565257, 1651338621], \array_map(static fn (array $error): int => $error[1]['code'], $this->errors));
         static::assertSame(\array_map(fn (string $key): array => [
-            'Deleted an unreadable value in the portal storage',
+            'Deleted a value from the portal storage, as it can not be read or is null',
             [
                 'code' => 1795775134,
                 'portalNodeKey' => $this->portalNodeKey,
