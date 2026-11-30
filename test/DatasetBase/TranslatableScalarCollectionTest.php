@@ -82,4 +82,40 @@ final class TranslatableScalarCollectionTest extends TestCase
         static::assertSame(['de-DE'], $translatable->getLocaleKeys());
         static::assertSame($translation, $translatable->getTranslation('de-DE'));
     }
+
+    /**
+     * @dataProvider provideFallbackRemovals
+     */
+    public function testTranslationsAreValidatedWithoutFallback(callable $removeFallback): void
+    {
+        $translatable = new TranslatableStringCollection();
+        $created = $translatable->getTranslation('de-DE');
+        $translation = new StringCollection(['translation']);
+
+        $removeFallback($translatable);
+
+        static::assertSame($created, $translatable->getTranslation('de-DE'));
+        static::assertInstanceOf(StringCollection::class, $translatable->getTranslation('fr-FR'));
+
+        $translatable->setTranslation('en-GB', $translation);
+        $translatable->setTranslation('nl-NL', new IntegerCollection([1]));
+
+        static::assertSame(['de-DE', 'fr-FR', 'en-GB'], $translatable->getLocaleKeys());
+        static::assertSame($translation, $translatable->getTranslation('en-GB'));
+        static::assertInstanceOf(StringCollection::class, $translatable->getFallback());
+        static::assertCount(0, $translatable->getFallback());
+
+        $fallback = new StringCollection(['fallback']);
+        $removeFallback($translatable);
+        $translatable->setFallback($fallback);
+
+        static::assertSame($fallback, $translatable->getFallback());
+    }
+
+    public function provideFallbackRemovals(): iterable
+    {
+        yield 'removed' => [static fn (TranslatableStringCollection $translatable) => $translatable->removeFallback()];
+        yield 'set to null' => [static fn (TranslatableStringCollection $translatable) => $translatable->setFallback(null)];
+        yield 'deprecated default key' => [static fn (TranslatableStringCollection $translatable) => $translatable->removeTranslation('default')];
+    }
 }
