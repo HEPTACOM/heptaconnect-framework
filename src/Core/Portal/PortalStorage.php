@@ -82,6 +82,7 @@ final class PortalStorage implements PortalStorageInterface
 
             if ($result === null) {
                 $this->portalNodeStorageDeleteAction->delete(new PortalNodeStorageDeleteCriteria($this->portalNodeKey, $storageKeys));
+                $this->logDeletedUnreadableValue($getResult);
 
                 return $default;
             }
@@ -228,6 +229,7 @@ final class PortalStorage implements PortalStorageInterface
         $criteria = new PortalNodeStorageGetCriteria($this->portalNodeKey, new StringCollection($keysArray));
         $notReturnedKeys = \array_fill_keys($keysArray, true);
         $deleteCriteria = new PortalNodeStorageDeleteCriteria($this->portalNodeKey, new StringCollection([]));
+        $unreadableItems = [];
 
         try {
             foreach ($this->portalNodeStorageGetAction->get($criteria) as $getResult) {
@@ -237,6 +239,7 @@ final class PortalStorage implements PortalStorageInterface
 
                 if ($value === null) {
                     $deleteCriteria->getStorageKeys()->push([$getResult->getStorageKey()]);
+                    $unreadableItems[] = $getResult;
                 }
 
                 yield $getResult->getStorageKey() => $value ?? $default;
@@ -250,7 +253,22 @@ final class PortalStorage implements PortalStorageInterface
             ]);
         }
 
-        $this->portalNodeStorageDeleteAction->delete($deleteCriteria);
+        if (!$deleteCriteria->getStorageKeys()->isEmpty()) {
+            try {
+                $this->portalNodeStorageDeleteAction->delete($deleteCriteria);
+
+                foreach ($unreadableItems as $unreadableItem) {
+                    $this->logDeletedUnreadableValue($unreadableItem);
+                }
+            } catch (\Throwable $throwable) {
+                $this->logger->error('Failed deleting unreadable values in the portal storage', [
+                    'code' => 1795696405,
+                    'exception' => $throwable,
+                    'portalNodeKey' => $this->portalNodeKey,
+                    'keys' => $deleteCriteria->getStorageKeys()->asArray(),
+                ]);
+            }
+        }
 
         $notReturnedStorageKeys = \array_map('strval', \array_keys($notReturnedKeys));
 
@@ -336,7 +354,7 @@ final class PortalStorage implements PortalStorageInterface
         if (!$denormalizer instanceof DenormalizerInterface) {
             $this->logger->error('Failed retrieving a normalizer for a value from the portal storage', [
                 'code' => 1631565257,
-                'portalNodeKey' => $getResult->getPortalNodeKey(),
+                'portalNodeKey' => $this->portalNodeKey,
                 'key' => $getResult->getStorageKey(),
             ]);
 
@@ -360,6 +378,16 @@ final class PortalStorage implements PortalStorageInterface
         }
 
         return null;
+    }
+
+    private function logDeletedUnreadableValue(PortalNodeStorageItemContract $item): void
+    {
+        $this->logger->warning('Deleted a value from the portal storage, as it can not be read or is null', [
+            'code' => 1795775134,
+            'portalNodeKey' => $this->portalNodeKey,
+            'key' => $item->getStorageKey(),
+            'type' => $item->getType(),
+        ]);
     }
 
     /**
