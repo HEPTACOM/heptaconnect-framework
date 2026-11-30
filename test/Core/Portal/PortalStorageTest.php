@@ -224,6 +224,7 @@ final class PortalStorageTest extends TestCase
                 'key' => 'key',
             ]],
         ], $this->errors);
+        static::assertSame($this->portalNodeKey, $this->warnings[0][1]['portalNodeKey']);
     }
 
     public function testGetLogsAFailingDenormalization(): void
