@@ -104,11 +104,18 @@ final class TranslatableScalarCollectionTest extends TestCase
         static::assertSame($translation, $translatable->getTranslation('en-GB'));
         static::assertInstanceOf(StringCollection::class, $translatable->getFallback());
         static::assertCount(0, $translatable->getFallback());
+
+        $fallback = new StringCollection(['fallback']);
+        $removeFallback($translatable);
+        $translatable->setFallback($fallback);
+
+        static::assertSame($fallback, $translatable->getFallback());
     }
 
     public function provideFallbackRemovals(): iterable
     {
         yield 'removed' => [static fn (TranslatableStringCollection $translatable) => $translatable->removeFallback()];
         yield 'set to null' => [static fn (TranslatableStringCollection $translatable) => $translatable->setFallback(null)];
+        yield 'deprecated default key' => [static fn (TranslatableStringCollection $translatable) => $translatable->removeTranslation('default')];
     }
 }
