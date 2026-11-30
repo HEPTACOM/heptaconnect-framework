@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fix `\Heptacom\HeptaConnect\Dataset\Base\Translatable\ScalarCollection\AbstractTranslatableScalarCollection::isValidValue` to validate against the class of `getInitialValue`, instead of against the fallback, which fails with an `\Error` in `getTranslation` and `setTranslation` after `removeFallback` or `setFallback(null)`
+- Fix `\Heptacom\HeptaConnect\Dataset\Base\Translatable\ScalarCollection\AbstractTranslatableScalarCollection::isValidValue` to validate against the class of `getInitialValue`, instead of against the fallback, which fails with an `\Error` in `getTranslation`, `setTranslation`, `setFallback` and array access once the fallback is removed by `removeFallback`, `setFallback(null)` or the deprecated locale key `default`
 
 ### Security
 
