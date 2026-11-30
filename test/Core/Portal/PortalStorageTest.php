@@ -220,7 +220,7 @@ final class PortalStorageTest extends TestCase
         static::assertSame([
             ['Failed retrieving a normalizer for a value from the portal storage', [
                 'code' => 1631565257,
-                'portalNodeKey' => $otherPortalNodeKey,
+                'portalNodeKey' => $this->portalNodeKey,
                 'key' => 'key',
             ]],
         ], $this->errors);
